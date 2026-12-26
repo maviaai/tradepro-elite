@@ -301,6 +301,73 @@ function dedupeTimes(points: Point[]): Point[] {
     .map(([time, value]) => ({ time, value }));
 }
 
+export function pivotLevels(candles: Candle[], lookback = 20) {
+  const prior = candles.slice(0, -1).slice(-Math.max(2, lookback));
+  if (prior.length < 2) return null;
+  const high = Math.max(...prior.map((c) => c.high));
+  const low = Math.min(...prior.map((c) => c.low));
+  const close = prior.at(-1)!.close;
+  const pp = (high + low + close) / 3;
+  const range = high - low;
+  return { pp, r1: 2 * pp - low, s1: 2 * pp - high, r2: pp + range, s2: pp - range };
+}
+
+/** Close-only bricks. Times are synthetic so the chart can plot them. Not an exchange Renko feed. */
+export function renkoBricks(candles: Candle[]): Candle[] {
+  if (candles.length < 2) return candles;
+  const high = Math.max(...candles.map((c) => c.high));
+  const low = Math.min(...candles.map((c) => c.low));
+  const brick = (high - low) / 16;
+  if (!(brick > 0)) return candles;
+  const step = barStep(candles);
+  const out: Candle[] = [];
+  let price = candles[0]!.close;
+  let time = candles[0]!.time;
+  const push = (open: number, close: number) => {
+    time += step;
+    out.push({
+      time,
+      open,
+      close,
+      high: Math.max(open, close),
+      low: Math.min(open, close),
+      volume: 0,
+    });
+  };
+  for (const candle of candles) {
+    let guard = 0;
+    while (candle.close >= price + brick && guard < 40) {
+      const open = price;
+      price += brick;
+      push(open, price);
+      guard += 1;
+    }
+    guard = 0;
+    while (candle.close <= price - brick && guard < 40) {
+      const open = price;
+      price -= brick;
+      push(open, price);
+      guard += 1;
+    }
+  }
+  return out.length ? out : candles;
+}
+
+export function volumeBins(candles: Candle[], bins = 24) {
+  if (!candles.length) return null;
+  const hi = Math.max(...candles.map((c) => c.high));
+  const lo = Math.min(...candles.map((c) => c.low));
+  const span = hi - lo || 1;
+  const published = candles.some((c) => c.volume > 0);
+  const buckets = Array.from({ length: bins }, () => 0);
+  for (const candle of candles) {
+    const typical = (candle.high + candle.low + candle.close) / 3;
+    const index = Math.min(bins - 1, Math.max(0, Math.floor(((typical - lo) / span) * bins)));
+    buckets[index] += published ? candle.volume : 1;
+  }
+  return { lo, hi, span, bins, buckets, published };
+}
+
 export function heikinAshi(candles: Candle[]): Candle[] {
   const out: Candle[] = [];
   for (const c of candles) {

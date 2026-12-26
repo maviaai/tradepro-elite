@@ -103,12 +103,18 @@ html[data-theme="light"] {
 }
 
 .chart-stage {
-  height: min(68vh, 52rem);
+  height: min(72dvh, 52rem);
   min-height: 22rem;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .chart-stage-sm {
   height: 16rem;
+}
+
+.chart-canvas {
+  touch-action: none;
 }
 
 @keyframes rise {
@@ -147,7 +153,15 @@ html[data-theme="light"] {
 
 @media (prefers-reduced-motion: reduce) {
   .rise,
-  .tape-track {
+  .tape-track,
+  .desk button {
     animation: none;
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .desk button {
+    transition: background-color 160ms ease, color 160ms ease;
   }
 }

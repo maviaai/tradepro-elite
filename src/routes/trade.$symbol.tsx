@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { TerminalChart, type ChartType } from "@/components/terminal-chart";
@@ -20,6 +20,20 @@ function TradePage() {
   const [interval, setInterval] = useState<Interval>("1h");
   const [chartType, setChartType] = useState<ChartType>("candle");
   const [layout, setLayout] = useState<1 | 2 | 4>(1);
+  const chartReady = useRef(false);
+  useEffect(() => {
+    const saved = localStorage.getItem("tpe-chart-type");
+    if (saved === "candle" || saved === "hollow" || saved === "heikin" || saved === "line" || saved === "area" || saved === "bar" || saved === "baseline" || saved === "renko") {
+      setChartType(saved);
+    }
+  }, []);
+  useEffect(() => {
+    if (!chartReady.current) {
+      chartReady.current = true;
+      return;
+    }
+    localStorage.setItem("tpe-chart-type", chartType);
+  }, [chartType]);
   const board = usePoll("board", 20000, () => getBoard());
   const candles = usePoll(`${symbol}:${interval}`, 30000, () => getCandles({ data: { symbol, interval } }));
   const book = usePoll(user ? `${user.id}:book` : "off", 20000, () => (user ? getDashboard() : Promise.resolve(null)));
@@ -47,7 +61,7 @@ function TradePage() {
 
   return (
     <AppShell>
-      <div className="grid lg:grid-cols-[16rem_minmax(0,1fr)_20rem]">
+      <div className="grid min-w-0 lg:grid-cols-[16rem_minmax(0,1fr)_20rem]">
         <aside className="hidden border-r border-line lg:block">
           <p className="px-3 py-2 text-xs uppercase tracking-wide text-faint">Watchlist</p>
           <ul>
@@ -64,7 +78,7 @@ function TradePage() {
             ))}
           </ul>
         </aside>
-        <section className="min-w-0 border-r border-line">
+        <section className="min-w-0 overflow-hidden border-r border-line">
           <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
             <div>
               <h1 className="text-lg font-semibold">{inst.display}</h1>
@@ -73,7 +87,7 @@ function TradePage() {
             <p className="num text-xl">{quote?.mid == null ? "—" : fmtDigits(quote.mid, inst.digits)}</p>
             <Quality quote={quote} />
             <span className="text-xs text-muted">{quote?.session}</span>
-            <div className="ml-auto flex flex-wrap gap-1">
+            <div className="ml-auto flex min-w-0 max-w-full gap-1 overflow-x-auto">
               {INTERVALS.map((item) => (
                 <button key={item} type="button" onClick={() => setInterval(item)} className={item === interval ? "h-9 rounded-md bg-raised px-2 text-xs" : "h-9 rounded-md px-2 text-xs text-muted"}>
                   {item}
@@ -86,7 +100,15 @@ function TradePage() {
               ))}
             </div>
           </div>
-          <div className="grid gap-px bg-line" style={{ gridTemplateColumns: layout === 1 ? "1fr" : "1fr 1fr" }}>
+          <div className="flex gap-2 overflow-x-auto border-b border-line px-3 py-2 lg:hidden">
+            {watch.map((row) => (
+              <Link key={row.symbol} to="/trade/$symbol" params={{ symbol: row.symbol }} className={row.symbol === symbol ? "shrink-0 rounded-md bg-raised px-3 py-2 text-sm" : "shrink-0 rounded-md px-3 py-2 text-sm text-muted"}>
+                {row.display}
+              </Link>
+            ))}
+          </div>
+          <PriceAlert symbol={symbol} mid={quote?.mid ?? null} />
+          <div className="grid min-w-0 gap-px bg-line" style={{ gridTemplateColumns: layout === 1 ? "minmax(0,1fr)" : "minmax(0,1fr) minmax(0,1fr)" }}>
             {slots.slice(0, layout).map((slot, index) => (
               <ChartSlot key={`${slot}-${index}`} symbol={slot} interval={interval} chartType={chartType} onChartType={setChartType} primary={index === 0} />
             ))}
@@ -103,6 +125,75 @@ function TradePage() {
 
 function instOf(symbol: string) {
   return getInstrument(symbol)?.digits ?? 2;
+}
+
+function PriceAlert({ symbol, mid }: { symbol: string; mid: number | null }) {
+  const key = `tpe-alerts:${symbol}`;
+  const [price, setPrice] = useState("");
+  const [alerts, setAlerts] = useState<{ id: string; price: number; fired: boolean }[]>([]);
+  const last = useRef<number | null>(null);
+  const alertsRef = useRef(alerts);
+  alertsRef.current = alerts;
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(key);
+      setAlerts(raw ? (JSON.parse(raw) as { id: string; price: number; fired: boolean }[]) : []);
+    } catch {
+      setAlerts([]);
+    }
+    last.current = null;
+  }, [key]);
+  useEffect(() => {
+    if (mid == null) return;
+    const prev = last.current;
+    last.current = mid;
+    if (prev == null || prev === mid) return;
+    let changed = false;
+    const next = alertsRef.current.map((alert) => {
+      if (alert.fired) return alert;
+      const crossed = (prev - alert.price) * (mid - alert.price) <= 0;
+      if (!crossed) return alert;
+      changed = true;
+      toast(`${symbol} crossed ${alert.price}`, { description: "Desk alert. It fires when this page refreshes, not as a broker alert." });
+      return { ...alert, fired: true };
+    });
+    if (changed) {
+      setAlerts(next);
+      localStorage.setItem(key, JSON.stringify(next));
+    }
+  }, [key, mid, symbol]);
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const level = Number(price);
+        if (!Number.isFinite(level) || level <= 0) return;
+        const next = [...alerts, { id: crypto.randomUUID(), price: level, fired: false }];
+        setAlerts(next);
+        localStorage.setItem(key, JSON.stringify(next));
+        setPrice("");
+      }}
+    >
+      <span className="text-xs text-faint">Price alert</span>
+      <input value={price} onChange={(event) => setPrice(event.target.value)} inputMode="decimal" placeholder="Level" aria-label="Alert price" className="num h-9 w-28 rounded-md border border-line bg-bg px-2 text-sm" />
+      <button type="submit" className="h-9 rounded-md bg-raised px-3 text-xs">Set</button>
+      {alerts.filter((alert) => !alert.fired).map((alert) => (
+        <button
+          key={alert.id}
+          type="button"
+          className="h-9 rounded-md border border-line px-2 text-xs text-muted"
+          onClick={() => {
+            const next = alerts.filter((item) => item.id !== alert.id);
+            setAlerts(next);
+            localStorage.setItem(key, JSON.stringify(next));
+          }}
+        >
+          {alert.price} ×
+        </button>
+      ))}
+    </form>
+  );
 }
 
 function ChartSlot({

@@ -11,22 +11,39 @@ import {
   ichimoku,
   macd,
   obv,
+  pivotLevels,
+  renkoBricks,
   rsi,
   sma,
   stochastic,
   toPoints,
+  volumeBins,
   vwap,
   type Point,
 } from "@/lib/indicators";
 
-export type ChartType = "candle" | "hollow" | "heikin" | "line" | "area" | "bar";
-export type DrawTool = "crosshair" | "hline" | "trend" | "fib";
+export type ChartType = "candle" | "hollow" | "heikin" | "line" | "area" | "bar" | "baseline" | "renko";
+export type DrawTool =
+  | "crosshair"
+  | "hline"
+  | "vline"
+  | "trend"
+  | "ray"
+  | "fib"
+  | "fibx"
+  | "rect"
+  | "channel"
+  | "position"
+  | "text";
+export type ScaleMode = "normal" | "log" | "percent";
 
 type Anchor = { time: number; price: number };
+type PairKind = "trend" | "ray" | "fib" | "fibx" | "rect" | "channel" | "position";
 type Drawing =
   | { id: string; kind: "hline"; price: number }
-  | { id: string; kind: "trend"; a: Anchor; b: Anchor }
-  | { id: string; kind: "fib"; a: Anchor; b: Anchor };
+  | { id: string; kind: "vline"; time: number }
+  | { id: string; kind: "text"; a: Anchor; text: string }
+  | { id: string; kind: PairKind; a: Anchor; b: Anchor };
 
 export type IndicatorId =
   | "sma"
@@ -34,6 +51,7 @@ export type IndicatorId =
   | "vwap"
   | "bb"
   | "ichimoku"
+  | "pivot"
   | "volume"
   | "volma"
   | "obv"
@@ -43,7 +61,8 @@ export type IndicatorId =
   | "cci"
   | "adx"
   | "atr"
-  | "bbw";
+  | "bbw"
+  | "vprofile";
 
 const CATALOG: { id: IndicatorId; label: string; osc: boolean; period: number }[] = [
   { id: "sma", label: "SMA", osc: false, period: 20 },
@@ -51,6 +70,8 @@ const CATALOG: { id: IndicatorId; label: string; osc: boolean; period: number }[
   { id: "vwap", label: "VWAP", osc: false, period: 1 },
   { id: "bb", label: "Bollinger", osc: false, period: 20 },
   { id: "ichimoku", label: "Ichimoku", osc: false, period: 9 },
+  { id: "pivot", label: "Pivots", osc: false, period: 20 },
+  { id: "vprofile", label: "Profile", osc: false, period: 24 },
   { id: "volume", label: "Volume", osc: true, period: 20 },
   { id: "volma", label: "Vol MA", osc: true, period: 20 },
   { id: "obv", label: "OBV", osc: true, period: 20 },
@@ -61,6 +82,34 @@ const CATALOG: { id: IndicatorId; label: string; osc: boolean; period: number }[
   { id: "adx", label: "ADX", osc: true, period: 14 },
   { id: "atr", label: "ATR", osc: true, period: 14 },
   { id: "bbw", label: "BB width", osc: true, period: 20 },
+];
+
+const OVERLAY_SERIES = new Set<IndicatorId>(["sma", "ema", "vwap", "bb", "ichimoku"]);
+const TWO_CLICK = new Set<DrawTool>(["trend", "ray", "fib", "fibx", "rect", "channel", "position"]);
+const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+const FIBX = [0, 0.618, 1, 1.272, 1.618, 2];
+const TOOLS: { id: DrawTool; label: string }[] = [
+  { id: "crosshair", label: "Cross" },
+  { id: "hline", label: "H-line" },
+  { id: "vline", label: "V-line" },
+  { id: "trend", label: "Trend" },
+  { id: "ray", label: "Ray" },
+  { id: "fib", label: "Fib" },
+  { id: "fibx", label: "Fib ext" },
+  { id: "rect", label: "Rect" },
+  { id: "channel", label: "Channel" },
+  { id: "position", label: "Position" },
+  { id: "text", label: "Text" },
+];
+const TYPES: { id: ChartType; label: string }[] = [
+  { id: "candle", label: "Candle" },
+  { id: "hollow", label: "Hollow" },
+  { id: "heikin", label: "Heikin" },
+  { id: "bar", label: "Bar" },
+  { id: "line", label: "Line" },
+  { id: "area", label: "Area" },
+  { id: "baseline", label: "Baseline" },
+  { id: "renko", label: "Renko" },
 ];
 
 type Settings = Record<IndicatorId, { on: boolean; period: number }>;
@@ -91,7 +140,38 @@ function clampPeriod(value: number, fallback: number) {
   return Math.min(200, Math.max(2, Math.round(value)));
 }
 
-const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+function snapAnchor(time: number, price: number, bars: Candle[], magnet: boolean): Anchor {
+  if (!magnet || bars.length === 0) return { time, price };
+  let best = bars[0]!;
+  let bestDt = Infinity;
+  for (const bar of bars) {
+    const dt = Math.abs(bar.time - time);
+    if (dt < bestDt) {
+      bestDt = dt;
+      best = bar;
+    }
+  }
+  let next = best.open;
+  let gap = Math.abs(best.open - price);
+  for (const level of [best.high, best.low, best.close]) {
+    const distance = Math.abs(level - price);
+    if (distance < gap) {
+      gap = distance;
+      next = level;
+    }
+  }
+  return { time: best.time, price: next };
+}
+
+function readDrawings(symbol: string): Drawing[] {
+  try {
+    const raw = localStorage.getItem(`tpe-draw:${symbol}`);
+    const parsed = raw ? (JSON.parse(raw) as Drawing[]) : [];
+    return Array.isArray(parsed) ? parsed.filter((row) => row && typeof row.id === "string" && typeof row.kind === "string") : [];
+  } catch {
+    return [];
+  }
+}
 
 export function TerminalChart({
   symbol,
@@ -114,6 +194,7 @@ export function TerminalChart({
     chart: {
       remove: () => void;
       takeScreenshot: () => HTMLCanvasElement;
+      priceScale: (id: string) => { applyOptions: (options: object) => void };
       timeScale: () => {
         fitContent: () => void;
         timeToCoordinate: (t: number) => number | null;
@@ -134,27 +215,35 @@ export function TerminalChart({
   } | null>(null);
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [tool, setTool] = useState<DrawTool>("crosshair");
-  const [drawings, setDrawings] = useState<Drawing[]>([]);
+  const [scale, setScale] = useState<ScaleMode>("normal");
+  const [magnet, setMagnet] = useState(false);
+  const [sessions, setSessions] = useState(true);
+  const [drawings, setDrawings] = useState<Drawing[]>(() => readDrawings(symbol));
   const [draft, setDraft] = useState<Anchor | null>(null);
   const priceLines = useRef<unknown[]>([]);
   const fitted = useRef(false);
+  const history = useRef<Drawing[][]>([]);
+  const future = useRef<Drawing[][]>([]);
   const [ready, setReady] = useState(0);
   const [tick, setTick] = useState(0);
   const [full, setFull] = useState(false);
   const toolRef = useRef(tool);
   const draftRef = useRef(draft);
+  const magnetRef = useRef(magnet);
+  const shownRef = useRef<Candle[]>(candles);
   toolRef.current = tool;
   draftRef.current = draft;
+  magnetRef.current = magnet;
+
+  const skipSave = useRef(true);
 
   useEffect(() => {
     setSettings(loadSettings());
-    try {
-      const raw = localStorage.getItem(`tpe-draw:${symbol}`);
-      setDrawings(raw ? (JSON.parse(raw) as Drawing[]) : []);
-    } catch {
-      setDrawings([]);
-    }
+    setDrawings(readDrawings(symbol));
+    history.current = [];
+    future.current = [];
     setDraft(null);
+    skipSave.current = true;
   }, [symbol]);
 
   useEffect(() => {
@@ -162,13 +251,45 @@ export function TerminalChart({
   }, [settings]);
 
   useEffect(() => {
+    if (skipSave.current) {
+      skipSave.current = false;
+      return;
+    }
     localStorage.setItem(`tpe-draw:${symbol}`, JSON.stringify(drawings));
   }, [drawings, symbol]);
 
-  const shown = useMemo(() => (chartType === "heikin" ? heikinAshi(candles) : candles), [candles, chartType]);
+  function commit(next: Drawing[]) {
+    history.current.push(drawings);
+    if (history.current.length > 60) history.current.shift();
+    future.current = [];
+    setDrawings(next);
+    setDraft(null);
+  }
+
+  function undo() {
+    const prev = history.current.pop();
+    if (!prev) return;
+    future.current.push(drawings);
+    setDrawings(prev);
+    setDraft(null);
+  }
+
+  function redo() {
+    const next = future.current.pop();
+    if (!next) return;
+    history.current.push(drawings);
+    setDrawings(next);
+  }
+
+  const shown = useMemo(() => {
+    if (chartType === "heikin") return heikinAshi(candles);
+    if (chartType === "renko") return renkoBricks(candles);
+    return candles;
+  }, [candles, chartType]);
+  shownRef.current = shown;
   const structure = useMemo(() => {
     const osc = CATALOG.filter((item) => item.osc && settings[item.id].on).map((item) => item.id);
-    return `${chartType}|${osc.slice(0, 2).join(",")}|${CATALOG.filter((item) => !item.osc && settings[item.id].on)
+    return `${chartType}|${osc.slice(0, 2).join(",")}|${CATALOG.filter((item) => OVERLAY_SERIES.has(item.id) && settings[item.id].on)
       .map((item) => item.id)
       .join(",")}|${volumePublished ? 1 : 0}`;
   }, [chartType, settings, volumePublished]);
@@ -199,15 +320,37 @@ export function TerminalChart({
         crosshair: { mode: lc.CrosshairMode.Normal },
         rightPriceScale: { borderColor: line },
         timeScale: { borderColor: line, timeVisible: true, secondsVisible: false },
+        localization: {
+          timeFormatter: (time: unknown) => {
+            if (typeof time !== "number") return "";
+            return new Intl.DateTimeFormat(undefined, {
+              month: "short",
+              day: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+            }).format(new Date(time * 1000));
+          },
+        },
         handleScroll: true,
         handleScale: true,
       });
       const hollow = chartType === "hollow";
+      const basePrice = shownRef.current[0]?.close ?? shownRef.current.at(-1)?.close ?? 1;
       const priceSeries =
         chartType === "line"
           ? chart.addSeries(lc.LineSeries, { color: fg, lineWidth: 2 })
           : chartType === "area"
-            ? chart.addSeries(lc.AreaSeries, { lineColor: gold, topColor: "rgba(198,161,90,0.28)", bottomColor: "rgba(198,161,90,0.02)" })
+            ? chart.addSeries(lc.AreaSeries, { lineColor: gold, topColor: "rgba(212,180,131,0.28)", bottomColor: "rgba(212,180,131,0.02)" })
+            : chartType === "baseline"
+              ? chart.addSeries(lc.BaselineSeries, {
+                  baseValue: { type: "price", price: basePrice },
+                  topLineColor: up,
+                  bottomLineColor: down,
+                  topFillColor1: "rgba(28,154,98,0.28)",
+                  topFillColor2: "rgba(28,154,98,0.04)",
+                  bottomFillColor1: "rgba(210,75,90,0.04)",
+                  bottomFillColor2: "rgba(210,75,90,0.28)",
+                })
             : chartType === "bar"
               ? chart.addSeries(lc.BarSeries, { upColor: up, downColor: down })
               : chart.addSeries(lc.CandlestickSeries, {
@@ -225,7 +368,7 @@ export function TerminalChart({
       };
       let colorIndex = 0;
       const nextColor = () => palette[colorIndex++ % palette.length]!;
-      const overlay = (id: IndicatorId) => settings[id].on && !CATALOG.find((item) => item.id === id)?.osc;
+      const overlay = (id: IndicatorId) => settings[id].on && OVERLAY_SERIES.has(id);
       if (overlay("sma")) remember(chart.addSeries(lc.LineSeries, { color: nextColor(), lineWidth: 1, priceLineVisible: false, lastValueVisible: false }));
       if (overlay("ema")) remember(chart.addSeries(lc.LineSeries, { color: nextColor(), lineWidth: 1, priceLineVisible: false, lastValueVisible: false }));
       if (overlay("vwap")) remember(chart.addSeries(lc.LineSeries, { color: nextColor(), lineWidth: 1, priceLineVisible: false, lastValueVisible: false }));
@@ -261,29 +404,58 @@ export function TerminalChart({
       });
       chart.panes().forEach((pane, index) => pane.setStretchFactor(index === 0 ? 0.72 : 0.14));
       chart.subscribeClick((param) => {
-        if (toolRef.current === "crosshair" || !param.point) return;
+        const active = toolRef.current;
+        if (active === "crosshair" || !param.point) return;
         const yPrice = priceSeries.coordinateToPrice(param.point.y);
         const time = typeof param.time === "number" ? param.time : null;
         if (yPrice == null || time == null) return;
-        if (toolRef.current === "hline") {
-          setDrawings((prev) => [...prev, { id: crypto.randomUUID(), kind: "hline", price: yPrice }]);
+        const anchor = snapAnchor(time, yPrice, shownRef.current, magnetRef.current);
+        if (active === "hline") {
+          setDrawings((prev) => {
+            history.current.push(prev);
+            future.current = [];
+            return [...prev, { id: crypto.randomUUID(), kind: "hline", price: anchor.price }];
+          });
           return;
         }
-        const anchor = { time, price: yPrice };
+        if (active === "vline") {
+          setDrawings((prev) => {
+            history.current.push(prev);
+            future.current = [];
+            return [...prev, { id: crypto.randomUUID(), kind: "vline", time: anchor.time }];
+          });
+          return;
+        }
+        if (active === "text") {
+          setDrawings((prev) => {
+            history.current.push(prev);
+            future.current = [];
+            return [...prev, { id: crypto.randomUUID(), kind: "text", a: anchor, text: "Note" }];
+          });
+          return;
+        }
+        if (!TWO_CLICK.has(active)) return;
         if (!draftRef.current) {
           setDraft(anchor);
           return;
         }
         const a = draftRef.current;
-        setDrawings((prev) => [
-          ...prev,
-          toolRef.current === "fib"
-            ? { id: crypto.randomUUID(), kind: "fib", a, b: anchor }
-            : { id: crypto.randomUUID(), kind: "trend", a, b: anchor },
-        ]);
+        const kind = active as PairKind;
+        setDrawings((prev) => {
+          history.current.push(prev);
+          future.current = [];
+          return [...prev, { id: crypto.randomUUID(), kind, a, b: anchor }];
+        });
         setDraft(null);
       });
-      chart.timeScale().subscribeVisibleLogicalRangeChange(() => setTick((n) => n + 1));
+      let frame = 0;
+      chart.timeScale().subscribeVisibleLogicalRangeChange(() => {
+        if (frame) return;
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          setTick((n) => n + 1);
+        });
+      });
       apiRef.current = {
         chart: chart as never,
         price: priceSeries as never,
@@ -309,7 +481,7 @@ export function TerminalChart({
     const down = styles.getPropertyValue("--color-down").trim() || "#d64555";
     const gold = styles.getPropertyValue("--color-gold").trim() || "#c6a15a";
     const values = closes(shown);
-    if (chartType === "line" || chartType === "area") {
+    if (chartType === "line" || chartType === "area" || chartType === "baseline") {
       api.price.setData(shown.map((c) => ({ time: c.time as never, value: c.close })));
     } else {
       api.price.setData(shown.map((c) => ({ time: c.time as never, open: c.open, high: c.high, low: c.low, close: c.close })));
@@ -372,32 +544,59 @@ export function TerminalChart({
     };
     drawings.forEach((drawing) => {
       if (drawing.kind === "hline") addLine(drawing.price, "H", up);
-      if (drawing.kind === "fib") {
-        FIB.forEach((ratio) => {
+      if (drawing.kind === "fib" || drawing.kind === "fibx") {
+        const ratios = drawing.kind === "fib" ? FIB : FIBX;
+        ratios.forEach((ratio) => {
           addLine(drawing.b.price + (drawing.a.price - drawing.b.price) * ratio, String(ratio), gold);
         });
       }
     });
+    if (settings.pivot.on) {
+      const pivots = pivotLevels(shown, settings.pivot.period);
+      if (pivots) {
+        addLine(pivots.pp, "PP", gold);
+        addLine(pivots.r1, "R1", up);
+        addLine(pivots.r2, "R2", up);
+        addLine(pivots.s1, "S1", down);
+        addLine(pivots.s2, "S2", down);
+      }
+    }
     if (!fitted.current) {
       api.chart.timeScale().fitContent();
       fitted.current = true;
     }
   }, [signature, drawings, settings, chartType, shown, ready]);
 
-  const trends = drawings.filter((d) => d.kind === "trend") as Extract<Drawing, { kind: "trend" }>[];
-  const coords = trends
-    .map((d) => {
-      const api = apiRef.current;
-      if (!api) return null;
-      const x1 = api.chart.timeScale().timeToCoordinate(d.a.time);
-      const x2 = api.chart.timeScale().timeToCoordinate(d.b.time);
-      const y1 = api.price.priceToCoordinate(d.a.price);
-      const y2 = api.price.priceToCoordinate(d.b.price);
-      if (x1 == null || x2 == null || y1 == null || y2 == null) return null;
-      return { id: d.id, x1, x2, y1, y2 };
-    })
-    .filter((row): row is { id: string; x1: number; x2: number; y1: number; y2: number } => row != null);
+  useEffect(() => {
+    const mode = scale === "log" ? 1 : scale === "percent" ? 2 : 0;
+    apiRef.current?.chart.priceScale("right").applyOptions({ mode, autoScale: true });
+  }, [scale, ready]);
 
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+      const key = event.key.toLowerCase();
+      if ((event.metaKey || event.ctrlKey) && key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+      } else if ((event.metaKey || event.ctrlKey) && key === "y") {
+        event.preventDefault();
+        redo();
+      } else if (event.key === "Escape") setDraft(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const width = hostRef.current?.clientWidth ?? 0;
+  const height = hostRef.current?.clientHeight ?? 0;
+  const vectors = projectDrawings(drawings, apiRef.current, width, height);
+  const sessionMarks = sessions
+    ? shown.slice(1).filter((bar, index) => new Date(shown[index]!.time * 1000).getUTCDate() !== new Date(bar.time * 1000).getUTCDate())
+    : [];
+  const profile = settings.vprofile.on ? volumeBins(shown, Math.min(36, Math.max(8, settings.vprofile.period))) : null;
   const hiddenOsc = CATALOG.filter((item) => item.osc && settings[item.id].on).slice(2);
   const vwapOff = settings.vwap.on && !volumePublished;
 
@@ -413,73 +612,83 @@ export function TerminalChart({
   async function toggleFull() {
     const node = wrapRef.current;
     if (!node) return;
-    if (!document.fullscreenElement) {
-      await node.requestFullscreen();
-      setFull(true);
-    } else {
-      await document.exitFullscreen();
-      setFull(false);
-    }
+    if (!document.fullscreenElement) await node.requestFullscreen();
+    else await document.exitFullscreen();
+    setFull(document.fullscreenElement === node);
   }
+
+  function chooseTool(next: DrawTool) {
+    setTool(next);
+    setDraft(null);
+  }
+
+  const toolButtons = TOOLS.map((item) => (
+    <button key={item.id} type="button" onClick={() => chooseTool(item.id)} className={item.id === tool ? "h-9 shrink-0 rounded-md bg-raised px-2 text-xs text-gold" : "h-9 shrink-0 rounded-md px-2 text-xs text-muted"}>
+      {item.label}
+    </button>
+  ));
 
   return (
     <div ref={wrapRef} className="flex h-full min-h-0 flex-col bg-bg">
       {!compact && (
-        <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1">
-          {(["candle", "hollow", "heikin", "bar", "line", "area"] as ChartType[]).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              onClick={() => onChartType(kind)}
-              className={kind === chartType ? "h-9 rounded-md bg-raised px-2 text-xs text-fg" : "h-9 rounded-md px-2 text-xs text-muted"}
-            >
-              {kind === "candle" ? "Candle" : kind === "hollow" ? "Hollow" : kind === "heikin" ? "Heikin" : kind === "bar" ? "Bar" : kind === "line" ? "Line" : "Area"}
+        <div className="flex min-w-0 gap-1 overflow-x-auto border-b border-line px-2 py-1">
+          {TYPES.map((item) => (
+            <button key={item.id} type="button" onClick={() => onChartType(item.id)} className={item.id === chartType ? "h-9 shrink-0 rounded-md bg-raised px-2 text-xs text-fg" : "h-9 shrink-0 rounded-md px-2 text-xs text-muted"}>
+              {item.label}
             </button>
           ))}
-          <span className="mx-1 h-4 w-px bg-line" />
-          {(["crosshair", "hline", "trend", "fib"] as DrawTool[]).map((kind) => (
-            <button
-              key={kind}
-              type="button"
-              onClick={() => {
-                setTool(kind);
-                setDraft(null);
-              }}
-              className={kind === tool ? "h-9 rounded-md bg-raised px-2 text-xs text-gold" : "h-9 rounded-md px-2 text-xs text-muted"}
-            >
-              {kind === "crosshair" ? "Cross" : kind === "hline" ? "H-line" : kind === "trend" ? "Trend" : "Fib"}
+          <span className="mx-1 h-4 w-px shrink-0 self-center bg-line" />
+          {(["normal", "log", "percent"] as ScaleMode[]).map((item) => (
+            <button key={item} type="button" onClick={() => setScale(item)} className={scale === item ? "h-9 shrink-0 rounded-md bg-raised px-2 text-xs text-fg" : "h-9 shrink-0 rounded-md px-2 text-xs text-muted"}>
+              {item === "normal" ? "Linear" : item === "log" ? "Log" : "%"}
             </button>
           ))}
-          <button type="button" onClick={() => { setDrawings([]); setDraft(null); }} className="h-9 rounded-md px-2 text-xs text-muted">
-            Clear
-          </button>
-          <button type="button" onClick={shot} className="h-9 rounded-md px-2 text-xs text-muted">
-            Shot
-          </button>
-          <button type="button" onClick={() => void toggleFull()} className="h-9 rounded-md px-2 text-xs text-muted">
-            {full ? "Exit" : "Full"}
-          </button>
-          {draft && <span className="text-xs text-gold">Click the second point</span>}
+          <button type="button" onClick={() => apiRef.current?.chart.timeScale().fitContent()} className="h-9 shrink-0 rounded-md px-2 text-xs text-muted">Fit</button>
+          <button type="button" onClick={() => setSessions((value) => !value)} className={sessions ? "h-9 shrink-0 rounded-md bg-raised px-2 text-xs text-gold" : "h-9 shrink-0 rounded-md px-2 text-xs text-muted"}>Sessions</button>
+          <button type="button" onClick={() => setMagnet((value) => !value)} className={magnet ? "h-9 shrink-0 rounded-md bg-raised px-2 text-xs text-gold" : "h-9 shrink-0 rounded-md px-2 text-xs text-muted"}>Magnet</button>
+          <button type="button" onClick={undo} className="h-9 shrink-0 rounded-md px-2 text-xs text-muted">Undo</button>
+          <button type="button" onClick={redo} className="h-9 shrink-0 rounded-md px-2 text-xs text-muted">Redo</button>
+          <button type="button" onClick={shot} className="h-9 shrink-0 rounded-md px-2 text-xs text-muted">Shot</button>
+          <button type="button" onClick={() => void toggleFull()} className="h-9 shrink-0 rounded-md px-2 text-xs text-muted">{full ? "Exit" : "Full"}</button>
+          {draft && <span className="shrink-0 self-center text-xs text-gold">Second point</span>}
         </div>
       )}
-      <div className="relative min-h-0 flex-1">
-        <div ref={hostRef} className="h-full w-full" />
-        <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
-          {coords.map((line) => (
-            <line key={`${line.id}-${tick}`} x1={line.x1} y1={line.y1} x2={line.x2} y2={line.y2} stroke="var(--color-gold)" strokeWidth="1.5" />
-          ))}
-        </svg>
+      <div className="flex min-h-0 flex-1">
+        {!compact && <div className="hidden w-24 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-1 md:flex">{toolButtons}</div>}
+        <div className="flex min-w-0 flex-1 flex-col">
+          {!compact && <div className="flex min-w-0 gap-1 overflow-x-auto border-b border-line px-1 py-1 md:hidden">{toolButtons}</div>}
+          <div className="relative min-h-0 flex-1 overflow-hidden">
+            <div ref={hostRef} className="chart-canvas h-full w-full" />
+            <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+              {sessionMarks.map((bar) => {
+                const x = apiRef.current?.chart.timeScale().timeToCoordinate(bar.time);
+                if (x == null) return null;
+                return <line key={`s-${bar.time}-${tick}`} x1={x} y1={0} x2={x} y2={height} stroke="var(--color-line)" strokeDasharray="3 4" />;
+              })}
+              {vectors.map((shape) => (
+                <ChartShape key={`${shape.id}-${tick}`} shape={shape} />
+              ))}
+              {profile &&
+                profile.buckets.map((value, index) => {
+                  const max = Math.max(...profile.buckets, 1);
+                  const price = profile.lo + ((index + 0.5) / profile.bins) * profile.span;
+                  const y = apiRef.current?.price.priceToCoordinate(price);
+                  if (y == null) return null;
+                  const barWidth = (value / max) * Math.min(120, width * 0.22);
+                  return <rect key={`p-${index}-${tick}`} x={0} y={y - 3} width={barWidth} height={6} fill="color-mix(in oklab, var(--color-gold) 45%, transparent)" />;
+                })}
+            </svg>
+          </div>
+        </div>
       </div>
       {!compact && (
-        <div className="flex max-h-28 flex-wrap gap-1 overflow-auto border-t border-line px-2 py-2">
+        <div className="flex max-h-32 flex-wrap gap-1 overflow-auto border-t border-line px-2 py-2">
           {CATALOG.map((item) => (
             <label key={item.id} className="flex h-9 items-center gap-1 rounded-md border border-line px-2 text-xs text-muted">
               <input
                 type="checkbox"
                 checked={settings[item.id].on}
-                onChange={(event) =>
-                  setSettings((prev) => ({ ...prev, [item.id]: { ...prev[item.id], on: event.target.checked } }))
-                }
+                onChange={(event) => setSettings((prev) => ({ ...prev, [item.id]: { ...prev[item.id], on: event.target.checked } }))}
               />
               {item.label}
               {item.id !== "vwap" && item.id !== "ichimoku" && item.id !== "macd" && item.id !== "volume" && (
@@ -498,11 +707,119 @@ export function TerminalChart({
               )}
             </label>
           ))}
+          {drawings.slice(-8).map((drawing) => (
+            <button key={drawing.id} type="button" onClick={() => commit(drawings.filter((item) => item.id !== drawing.id))} className="h-9 rounded-md border border-line px-2 text-xs text-muted">
+              {drawing.kind} ×
+            </button>
+          ))}
+          <button type="button" onClick={() => commit([])} className="h-9 rounded-md px-2 text-xs text-muted">Clear drawings</button>
           {hiddenOsc.length > 0 && <span className="self-center text-xs text-faint">Only two lower panels are drawn.</span>}
           {vwapOff && <span className="self-center text-xs text-faint">VWAP needs published volume.</span>}
-          {chartType === "heikin" && <span className="self-center text-xs text-faint">Heikin Ashi is a transformed series. Indicators follow the plotted bars.</span>}
+          {chartType === "heikin" && <span className="self-center text-xs text-faint">Heikin Ashi is transformed. Indicators follow the plotted bars.</span>}
+          {chartType === "renko" && <span className="self-center text-xs text-faint">Renko is calculated from closes in this window, not an exchange brick feed.</span>}
+          {settings.pivot.on && <span className="self-center text-xs text-faint">Pivots use the prior bars in this window.</span>}
+          {profile && !profile.published && <span className="self-center text-xs text-faint">Profile counts bars because volume was not published.</span>}
+          <span className="self-center text-xs text-faint">Times are local. Seconds are not published by the data source. Ctrl+Z undoes a drawing.</span>
         </div>
       )}
     </div>
   );
+}
+
+type Shape = {
+  id: string;
+  kind: Drawing["kind"];
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  label: string;
+};
+
+function projectDrawings(
+  drawings: Drawing[],
+  api: {
+    chart: { timeScale: () => { timeToCoordinate: (t: number) => number | null } };
+    price: { priceToCoordinate: (p: number) => number | null };
+  } | null,
+  width: number,
+  height: number,
+): Shape[] {
+  if (!api) return [];
+  const shapes: Shape[] = [];
+  for (const drawing of drawings) {
+    if (drawing.kind === "hline") continue;
+    if (drawing.kind === "vline") {
+      const x = api.chart.timeScale().timeToCoordinate(drawing.time);
+      if (x == null) continue;
+      shapes.push({ id: drawing.id, kind: drawing.kind, x1: x, y1: 0, x2: x, y2: height, label: "" });
+      continue;
+    }
+    const x1 = api.chart.timeScale().timeToCoordinate(drawing.a.time);
+    const y1 = api.price.priceToCoordinate(drawing.a.price);
+    if (x1 == null || y1 == null) continue;
+    if (drawing.kind === "text") {
+      shapes.push({ id: drawing.id, kind: drawing.kind, x1, y1, x2: x1, y2: y1, label: drawing.text });
+      continue;
+    }
+    const x2 = api.chart.timeScale().timeToCoordinate(drawing.b.time);
+    const y2 = api.price.priceToCoordinate(drawing.b.price);
+    if (x2 == null || y2 == null) continue;
+    let label = "";
+    if (drawing.kind === "position") {
+      const delta = drawing.b.price - drawing.a.price;
+      const pct = drawing.a.price ? (delta / drawing.a.price) * 100 : 0;
+      label = `${delta >= 0 ? "Long" : "Short"} ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
+    }
+    const end = drawing.kind === "ray" ? extendRay(x1, y1, x2, y2, width, height) : { x: x2, y: y2 };
+    shapes.push({ id: drawing.id, kind: drawing.kind, x1, y1, x2: end.x, y2: end.y, label });
+  }
+  return shapes;
+}
+
+function extendRay(x1: number, y1: number, x2: number, y2: number, width: number, height: number) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const scale = (Math.abs(width) + Math.abs(height) + 40) / len;
+  return { x: x1 + dx * scale, y: y1 + dy * scale };
+}
+
+function ChartShape({ shape }: { shape: Shape }) {
+  if (shape.kind === "text") {
+    return (
+      <text x={shape.x1 + 6} y={shape.y1 - 6} fill="var(--color-gold)" fontSize="12">
+        {shape.label}
+      </text>
+    );
+  }
+  if (shape.kind === "rect" || shape.kind === "position") {
+    const x = Math.min(shape.x1, shape.x2);
+    const y = Math.min(shape.y1, shape.y2);
+    const color = shape.kind === "position" && shape.y2 < shape.y1 ? "var(--color-up)" : shape.kind === "position" ? "var(--color-down)" : "var(--color-gold)";
+    return (
+      <g>
+        <rect x={x} y={y} width={Math.abs(shape.x2 - shape.x1)} height={Math.abs(shape.y2 - shape.y1)} fill={color} opacity="0.12" stroke={color} />
+        {shape.label && (
+          <text x={x + 6} y={y + 14} fill={color} fontSize="12">
+            {shape.label}
+          </text>
+        )}
+      </g>
+    );
+  }
+  if (shape.kind === "channel") {
+    const dx = shape.x2 - shape.x1;
+    const dy = shape.y2 - shape.y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const ox = (-dy / len) * 22;
+    const oy = (dx / len) * 22;
+    return (
+      <g stroke="var(--color-gold)" strokeWidth="1.25" fill="none">
+        <line x1={shape.x1} y1={shape.y1} x2={shape.x2} y2={shape.y2} />
+        <line x1={shape.x1 + ox} y1={shape.y1 + oy} x2={shape.x2 + ox} y2={shape.y2 + oy} />
+      </g>
+    );
+  }
+  return <line x1={shape.x1} y1={shape.y1} x2={shape.x2} y2={shape.y2} stroke="var(--color-gold)" strokeWidth="1.5" />;
 }
