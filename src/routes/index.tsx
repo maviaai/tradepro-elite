@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
+import { heatStyle } from "@/components/quote-bits";
 import { getBoard, getCalendar } from "@/lib/api";
 import { breadth, currencyStrength } from "@/lib/analysis";
 import { fmtPct, fmtPx } from "@/lib/format";
@@ -41,20 +42,46 @@ function Home() {
         </div>
       </div>
       <div className="mx-auto max-w-screen-xl space-y-4 px-3 py-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-xs uppercase tracking-wide text-gold">TradePro Elite</p>
-            <h1 className="text-2xl font-semibold tracking-tight">Forex, gold, and silver desk</h1>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-xl">
+            <p className="kicker">TradePro Elite</p>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">A private paper desk for forex, gold, and silver.</h1>
+            <p className="mt-2 text-sm text-muted">Published quotes, candlestick history, and a virtual USD book. Nothing on this screen is a live brokerage order.</p>
           </div>
-          <Link to="/trade/$symbol" params={{ symbol: "XAUUSD" }} className="inline-flex h-11 items-center rounded-md bg-gold px-4 text-sm font-semibold text-bg">
-            Open gold chart
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/trade/$symbol" params={{ symbol: "XAUUSD" }} className="inline-flex h-11 items-center rounded-md bg-gold px-4 text-sm font-semibold text-bg">
+              Open gold chart
+            </Link>
+            <Link to="/forex" className="inline-flex h-11 items-center rounded-md border border-line px-4 text-sm">
+              Forex board
+            </Link>
+          </div>
         </div>
         {board.data && <p className="text-xs text-faint">{board.data.disclaimer} Updated {board.data.updatedAt.slice(11, 19)} UTC.</p>}
         {board.error && <p className="rounded-md border border-down/40 px-3 py-2 text-sm text-down">{board.error}</p>}
         <section className="grid gap-3 lg:grid-cols-2">
           <MetalCard quote={gold} title="Gold spot" />
           <MetalCard quote={silver} title="Silver spot" extra={ratio ? `Gold/silver ratio ${ratio.toFixed(2)}` : undefined} />
+        </section>
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <DeskLink to="/forex" title="Forex" copy="Majors, minors, exotics, and a currency strength read." />
+          <DeskLink to="/gold" title="Gold" copy="Spot bid and ask beside the COMEX candle history." />
+          <DeskLink to="/silver" title="Silver" copy="Spot silver, the gold ratio, and the futures print." />
+          <DeskLink to="/analysis" title="Analysis" copy="Multi-timeframe rules, with optional model commentary." />
+        </section>
+        <section>
+          <div className="mb-2 flex items-center justify-between">
+            <h2 className="font-semibold">Major pair day change</h2>
+            <Link to="/forex" className="text-sm text-gold">Full board</Link>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+            {quotes.filter((quote) => quote.class === "major").map((quote) => (
+              <Link key={quote.symbol} to="/trade/$symbol" params={{ symbol: quote.symbol }} className="rounded-md px-3 py-3" style={heatStyle(quote.changePct)}>
+                <span className="block text-sm font-medium">{quote.display}</span>
+                <span className="num mt-1 block text-xs">{quote.changePct == null ? "—" : fmtPct(quote.changePct)}</span>
+              </Link>
+            ))}
+          </div>
         </section>
         <section className="grid gap-3 lg:grid-cols-3">
           <article className="rounded-lg border border-line bg-surface p-4">
@@ -112,6 +139,15 @@ function Home() {
         </p>
       </div>
     </AppShell>
+  );
+}
+
+function DeskLink({ to, title, copy }: { to: "/forex" | "/gold" | "/silver" | "/analysis"; title: string; copy: string }) {
+  return (
+    <Link to={to} className="panel block p-4 hover:bg-raised">
+      <h2 className="font-semibold">{title}</h2>
+      <p className="mt-1 text-sm text-muted">{copy}</p>
+    </Link>
   );
 }
 

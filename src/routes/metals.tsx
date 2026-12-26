@@ -28,8 +28,12 @@ function MetalsPage() {
         <div>
           <h1 className="text-2xl font-semibold">Gold and silver</h1>
           <p className="mt-1 max-w-3xl text-sm text-muted">
-            Spot bid and ask come from Swissquote’s public quote when it answers. Candles are COMEX front-month futures because the chart source does not publish an OTC XAU/USD or XAG/USD history. Futures and spot are different instruments.
+            Spot bid and ask come from the public quote when it answers. Candles are COMEX front-month futures because the chart source does not publish an OTC spot history. Futures and spot are different instruments.
           </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link to="/gold" className="inline-flex h-11 items-center rounded-md bg-gold px-4 text-sm font-semibold text-bg">Gold desk</Link>
+            <Link to="/silver" className="inline-flex h-11 items-center rounded-md border border-line px-4 text-sm">Silver desk</Link>
+          </div>
         </div>
         <section className="grid gap-3 lg:grid-cols-2">
           <Panel title="XAU/USD spot" quote={gold} candles={goldDay.data?.candles} note={goldDay.data?.note} />

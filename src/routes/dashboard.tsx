@@ -7,18 +7,28 @@ import { usePoll } from "@/lib/use-poll";
 
 export const Route = createFileRoute("/dashboard")({ component: DashboardPage });
 
+function windowPnl(rows: { pnl: number; closedAt: string }[], days: number) {
+  const cut = Date.now() - days * 86_400_000;
+  return rows.filter((row) => new Date(row.closedAt).getTime() >= cut).reduce((sum, row) => sum + row.pnl, 0);
+}
+
 function DashboardPage() {
   const { user } = useCurrentUserState();
   const book = usePoll(user?.id ?? "dash", 15000, () => getDashboard());
   const data = book.data;
+  const day = data ? windowPnl(data.closed, 1) : 0;
+  const week = data ? windowPnl(data.closed, 7) : 0;
+  const month = data ? windowPnl(data.closed, 30) : 0;
+  const monthMax = Math.max(1, ...(data?.analytics.months.map((row) => Math.abs(row.pnl)) ?? [1]));
 
   return (
     <AppShell requireAuth>
-      <div className="mx-auto max-w-screen-lg space-y-4 px-3 py-4">
+      <div className="mx-auto max-w-screen-lg space-y-4 px-3 py-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold">Account</h1>
-            <p className="text-sm text-muted">{data ? data.profile.displayName : "Paper book"} · virtual USD</p>
+            <p className="kicker">Paper account</p>
+            <h1 className="mt-1 text-3xl font-semibold tracking-tight">{data ? data.profile.displayName : "Account"}</h1>
+            <p className="text-sm text-muted">Virtual USD. Closed P&L counts filled paper trades only.</p>
           </div>
           <Link to="/trade/$symbol" params={{ symbol: "EURUSD" }} className="inline-flex h-11 items-center rounded-md bg-gold px-4 text-sm font-semibold text-bg">
             Trade
@@ -29,14 +39,39 @@ function DashboardPage() {
         {data && (
           <>
             <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Stat label="Balance" value={`${fmt(data.balance)} USD`} />
               <Stat label="Equity" value={`${fmt(data.equity)} USD`} />
               <Stat label="Free margin" value={`${fmt(data.freeMargin)} USD`} />
               <Stat label="Used margin" value={`${fmt(data.marginUsed)} USD`} />
               <Stat label="Open P&L" value={`${fmt(data.unrealized)} USD`} />
+              <Stat label="Closed today" value={`${fmt(day)} USD`} />
+              <Stat label="Closed 7 days" value={`${fmt(week)} USD`} />
+              <Stat label="Closed 30 days" value={`${fmt(month)} USD`} />
+            </section>
+            <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Stat label="Win rate" value={`${data.analytics.winRate.toFixed(1)}%`} />
+              <Stat label="Closed trades" value={String(data.analytics.trades)} />
+              <Stat label="Average win" value={`${fmt(data.analytics.avgWin)} USD`} />
+              <Stat label="Average loss" value={`${fmt(data.analytics.avgLoss)} USD`} />
               <Stat label="Drawdown from peak" value={`${data.drawdownPct.toFixed(2)}%`} />
               <Stat label="Peak equity" value={`${fmt(data.peakEquity)} USD`} />
+              <Stat label="Max closed drawdown" value={`${data.analytics.maxDrawdownPct.toFixed(2)}%`} />
               <Stat label="Default risk" value={`${data.riskPercent}%`} />
-              <Stat label="Closed trades" value={String(data.analytics.trades)} />
+            </section>
+            <section className="panel p-4">
+              <h2 className="font-semibold">Monthly closed P&L</h2>
+              <ul className="mt-3 space-y-2">
+                {data.analytics.months.map((row) => (
+                  <li key={row.month} className="grid grid-cols-[5rem_1fr_6rem] items-center gap-2 text-sm">
+                    <span className="text-muted">{row.month}</span>
+                    <span className="h-2 overflow-hidden rounded-full bg-raised">
+                      <span className={row.pnl >= 0 ? "block h-full bg-up" : "block h-full bg-down"} style={{ width: `${Math.max(4, (Math.abs(row.pnl) / monthMax) * 100)}%` }} />
+                    </span>
+                    <span className={row.pnl >= 0 ? "num text-right text-up" : "num text-right text-down"}>{fmt(row.pnl)}</span>
+                  </li>
+                ))}
+                {data.analytics.months.length === 0 && <li className="text-sm text-muted">No closed paper trades yet.</li>}
+              </ul>
             </section>
             <section className="rounded-lg border border-line">
               <h2 className="border-b border-line px-3 py-2 font-semibold">Open positions</h2>
@@ -51,6 +86,47 @@ function DashboardPage() {
                 {data.positions.length === 0 && <li className="px-3 py-3 text-muted">No open paper positions.</li>}
               </ul>
             </section>
+            <section className="grid gap-3 lg:grid-cols-2">
+              <section className="rounded-lg border border-line">
+                <h2 className="border-b border-line px-3 py-2 font-semibold">Working orders</h2>
+                <ul className="divide-y divide-line text-sm">
+                  {data.orders.map((row) => (
+                    <li key={row.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                      <span>{row.display} · {row.side} {row.orderType}</span>
+                      <span className="num text-muted">{row.quantity}</span>
+                    </li>
+                  ))}
+                  {data.orders.length === 0 && <li className="px-3 py-3 text-muted">No working orders.</li>}
+                </ul>
+              </section>
+              <section className="rounded-lg border border-line">
+                <div className="flex items-center justify-between border-b border-line px-3 py-2">
+                  <h2 className="font-semibold">Favorites</h2>
+                  <Link to="/watchlist" className="text-sm text-gold">Edit</Link>
+                </div>
+                <ul className="divide-y divide-line text-sm">
+                  {data.favorites.map((symbol) => (
+                    <li key={symbol}>
+                      <Link to="/trade/$symbol" params={{ symbol }} className="block px-3 py-2 hover:bg-raised">{symbol}</Link>
+                    </li>
+                  ))}
+                  {data.favorites.length === 0 && <li className="px-3 py-3 text-muted">No favorites yet.</li>}
+                </ul>
+              </section>
+            </section>
+            <section className="rounded-lg border border-line">
+              <h2 className="border-b border-line px-3 py-2 font-semibold">Recent ledger</h2>
+              <ul className="divide-y divide-line text-sm">
+                {data.ledger.slice(0, 8).map((row) => (
+                  <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                    <span className="capitalize">{row.kind.replaceAll("-", " ")}</span>
+                    <span className="text-xs text-faint">{row.note}</span>
+                    <span className="num">{fmt(row.amount)}</span>
+                  </li>
+                ))}
+                {data.ledger.length === 0 && <li className="px-3 py-3 text-muted">No ledger entries.</li>}
+              </ul>
+            </section>
           </>
         )}
       </div>
@@ -60,7 +136,7 @@ function DashboardPage() {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <article className="rounded-lg border border-line bg-surface p-3">
+    <article className="panel p-3">
       <p className="text-xs text-muted">{label}</p>
       <p className="num mt-1 text-lg">{value}</p>
     </article>

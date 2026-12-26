@@ -10,6 +10,8 @@ Paper trading desk for forex, gold, silver, indices, and a short list of commodi
 - Reset a password with an on-screen code (no mail server is wired into this deployment)
 - Start with **100,000 virtual USD**
 - Watch majors, minors, exotics (including USD/PKR), gold, silver, COMEX futures, indices, and a few commodities and crypto names
+- Open a dedicated forex board, a gold desk, and a silver desk
+- Keep a watchlist on the account, or a browser list before you sign in
 - Chart 1m through monthly bars as candlesticks, hollow candles, Heikin Ashi, bars, line, or area
 - Add moving averages, VWAP, Bollinger, Ichimoku, RSI, MACD, stochastic, CCI, ADX, ATR, volume, and OBV when the feed publishes the inputs
 - Draw horizontal lines, trendlines, and Fibonacci levels, then download a chart image
