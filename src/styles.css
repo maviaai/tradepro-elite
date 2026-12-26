@@ -4,16 +4,16 @@
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  --color-bg: #0b0e11;
-  --color-surface: #12161c;
-  --color-raised: #1e2329;
-  --color-line: #2b3139;
-  --color-fg: #eaecef;
-  --color-muted: #848e9c;
-  --color-faint: #5e6673;
-  --color-gold: #f0b90b;
-  --color-up: #0ecb81;
-  --color-down: #f6465d;
+  --color-bg: #090b0e;
+  --color-surface: #101418;
+  --color-raised: #171c22;
+  --color-line: #2c343d;
+  --color-fg: #e7ecef;
+  --color-muted: #8d98a5;
+  --color-faint: #5c6772;
+  --color-gold: #c6a15a;
+  --color-up: #1f9d62;
+  --color-down: #d64555;
 
   --radius-sm: 0.375rem;
   --radius-md: 0.5rem;
@@ -40,6 +40,12 @@
     outline: 2px solid var(--color-gold);
     outline-offset: 2px;
   }
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
 }
 
 @layer utilities {
@@ -49,10 +55,19 @@
   }
 }
 
+.chart-stage {
+  height: min(68vh, 52rem);
+  min-height: 22rem;
+}
+
+.chart-stage-sm {
+  height: 16rem;
+}
+
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -70,13 +85,13 @@
 }
 
 .rise {
-  animation: rise 0.4s ease both;
+  animation: rise 0.35s ease both;
 }
 
 .tape-track {
   display: flex;
   width: max-content;
-  animation: tape 48s linear infinite;
+  animation: tape 70s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,17 +1,18 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { INTERVALS, getPair, type Interval } from "@/lib/pairs";
+import { ruleSummary, readFrame } from "@/lib/analysis";
+import { INTERVALS, getInstrument, type Interval } from "@/lib/instruments";
 
 function cleanSymbol(value: unknown): string {
   const symbol = String(value ?? "").toUpperCase();
-  if (!getPair(symbol)) throw new Error("Unknown market");
+  if (!getInstrument(symbol)) throw new Error("Unknown market");
   return symbol;
 }
 
-export const getMarkets = createServerFn({ method: "GET" }).handler(async () => {
-  const { loadMarkets } = await import("./market-data.server");
+export const getBoard = createServerFn({ method: "GET" }).handler(async () => {
+  const { loadBoard } = await import("./market-data.server");
   const { marketFlags } = await import("./engine.server");
-  const markets = await loadMarkets();
+  const board = await loadBoard();
   let flags: Record<string, boolean> = {};
   try {
     flags = await marketFlags();
@@ -19,11 +20,8 @@ export const getMarkets = createServerFn({ method: "GET" }).handler(async () => 
     flags = {};
   }
   return {
-    ...markets,
-    tickers: markets.tickers.map((ticker) => ({
-      ...ticker,
-      enabled: flags[ticker.symbol] !== false,
-    })),
+    ...board,
+    quotes: board.quotes.map((quote) => ({ ...quote, enabled: flags[quote.symbol] !== false })),
   };
 });
 
@@ -33,26 +31,22 @@ export const getCandles = createServerFn({ method: "GET" })
     const symbol = cleanSymbol(body.symbol);
     const interval = String(body.interval ?? "1h");
     if (!INTERVALS.includes(interval as Interval)) throw new Error("Unknown timeframe");
-    return { symbol, interval };
+    return { symbol, interval: interval as Interval };
   })
   .handler(async ({ data }) => {
     const { loadCandles } = await import("./market-data.server");
     return loadCandles(data.symbol, data.interval);
   });
 
-export const getBook = createServerFn({ method: "GET" })
-  .validator((raw: unknown) => ({ symbol: cleanSymbol((raw as { symbol?: string })?.symbol) }))
-  .handler(async ({ data }) => {
-    const { loadBook } = await import("./market-data.server");
-    return loadBook(data.symbol);
-  });
+export const getCalendar = createServerFn({ method: "GET" }).handler(async () => {
+  const { loadCalendar } = await import("./market-data.server");
+  return loadCalendar();
+});
 
-export const getTape = createServerFn({ method: "GET" })
-  .validator((raw: unknown) => ({ symbol: cleanSymbol((raw as { symbol?: string })?.symbol) }))
-  .handler(async ({ data }) => {
-    const { loadTape } = await import("./market-data.server");
-    return loadTape(data.symbol);
-  });
+export const getNews = createServerFn({ method: "GET" }).handler(async () => {
+  const { loadNews } = await import("./market-data.server");
+  return loadNews();
+});
 
 export const getDashboard = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -66,12 +60,11 @@ export const placeOrder = createServerFn({ method: "POST" })
   .validator((raw: unknown) => {
     const body = (raw ?? {}) as Record<string, unknown>;
     const side = body.side === "sell" ? "sell" : body.side === "buy" ? "buy" : null;
-    const orderType = body.orderType === "limit" ? "limit" : body.orderType === "market" ? "market" : null;
+    const orderType = body.orderType === "limit" ? "limit" : body.orderType === "stop" ? "stop" : body.orderType === "market" ? "market" : null;
     if (!side || !orderType) throw new Error("Invalid order");
     const quantity = Number(body.quantity);
     if (!Number.isFinite(quantity)) throw new Error("Invalid quantity");
-    const optional = (value: unknown) =>
-      value == null || value === "" ? undefined : Number(value);
+    const optional = (value: unknown) => (value == null || value === "" ? undefined : Number(value));
     return {
       symbol: cleanSymbol(body.symbol),
       side,
@@ -80,6 +73,8 @@ export const placeOrder = createServerFn({ method: "POST" })
       price: optional(body.price),
       stopLoss: optional(body.stopLoss),
       takeProfit: optional(body.takeProfit),
+      leverage: optional(body.leverage),
+      confirmed: body.confirmed === true,
     } as const;
   })
   .handler(async ({ context, data }) => {
@@ -100,22 +95,47 @@ export const cancelOrder = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-export const getOrders = createServerFn({ method: "GET" })
+export const closePosition = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((raw: unknown) => {
-    const scope = (raw as { scope?: string })?.scope === "history" ? "history" : "open";
-    return { scope } as const;
+    const id = Number((raw as { id?: unknown })?.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error("Invalid position");
+    return { id };
   })
   .handler(async ({ context, data }) => {
-    const { listOrders } = await import("./engine.server");
-    return listOrders(context.userId, data.scope);
+    const { closeTrade } = await import("./engine.server");
+    await closeTrade(context.userId, data.id);
+    return { ok: true };
   });
 
-export const getTrades = createServerFn({ method: "GET" })
+export const saveJournal = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .handler(async ({ context }) => {
-    const { listTrades } = await import("./engine.server");
-    return listTrades(context.userId);
+  .validator((raw: unknown) => {
+    const body = (raw ?? {}) as { id?: unknown; notes?: string; strategy?: string };
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error("Invalid trade");
+    return { id, notes: String(body.notes ?? ""), strategy: String(body.strategy ?? "") };
+  })
+  .handler(async ({ context, data }) => {
+    const { updateJournal } = await import("./engine.server");
+    await updateJournal(context.userId, data.id, data.notes, data.strategy);
+    return { ok: true };
+  });
+
+export const savePrefs = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = (raw ?? {}) as { riskPercent?: unknown; leverage?: unknown; chartLayout?: unknown };
+    return {
+      riskPercent: body.riskPercent == null || body.riskPercent === "" ? undefined : Number(body.riskPercent),
+      leverage: body.leverage == null || body.leverage === "" ? undefined : Number(body.leverage),
+      chartLayout: body.chartLayout == null ? undefined : String(body.chartLayout),
+    };
+  })
+  .handler(async ({ context, data }) => {
+    const { savePreferences } = await import("./engine.server");
+    await savePreferences(context.userId, data);
+    return { ok: true };
   });
 
 export const toggleFavorite = createServerFn({ method: "POST" })
@@ -145,10 +165,7 @@ export const submitTransfer = createServerFn({ method: "POST" })
 
 export const updateProfileName = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((raw: unknown) => {
-    const name = String((raw as { name?: string })?.name ?? "");
-    return { name };
-  })
+  .validator((raw: unknown) => ({ name: String((raw as { name?: string })?.name ?? "") }))
   .handler(async ({ context, data }) => {
     const { rename } = await import("./engine.server");
     await rename(context.userId, data.name);
@@ -239,8 +256,64 @@ export const adminSetMarket = createServerFn({ method: "POST" })
     return { symbol: cleanSymbol(body.symbol), enabled: Boolean(body.enabled) };
   })
   .handler(async ({ context, data }) => {
-    const { adminOverview, setMarketEnabled } = await import("./engine.server");
+    const { setMarketEnabled } = await import("./engine.server");
+    const { adminOverview } = await import("./engine.server");
     await adminOverview(context.userId);
     await setMarketEnabled(data.symbol, data.enabled);
     return { ok: true };
+  });
+
+const aiHits = new Map<string, { n: number; at: number }>();
+
+export const askAnalysis = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = (raw ?? {}) as { symbol?: string; interval?: string };
+    const symbol = cleanSymbol(body.symbol);
+    const interval = String(body.interval ?? "1h");
+    if (!INTERVALS.includes(interval as Interval)) throw new Error("Unknown timeframe");
+    return { symbol, interval: interval as Interval };
+  })
+  .handler(async ({ context, data }) => {
+    const now = Date.now();
+    const hit = aiHits.get(context.userId);
+    if (!hit || now - hit.at > 60 * 60_000) aiHits.set(context.userId, { n: 1, at: now });
+    else {
+      hit.n += 1;
+      if (hit.n > 8) throw new Error("Analysis limit reached for this hour");
+    }
+    const { loadCandles } = await import("./market-data.server");
+    const candles = await loadCandles(data.symbol, data.interval);
+    const frame = readFrame(data.interval, candles.candles);
+    const rules = ruleSummary(data.symbol, frame, candles.candles);
+    const apiKey = process.env.XAI_API_KEY;
+    if (!apiKey) {
+      return { ok: false as const, rules, error: "The commentary model is not configured. The rule-based read above is still available." };
+    }
+    const tail = candles.candles.slice(-40).map((c) => ({ t: c.time, o: c.open, h: c.high, l: c.low, c: c.close }));
+    const res = await fetch("https://api.x.ai/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model: "grok-4.5",
+        max_tokens: 500,
+        temperature: 0.3,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You explain market conditions for a paper-trading terminal. Never guarantee profits, never say buy or sell as an instruction, and never present the note as a trading signal. State uncertainty. Mention both a bullish scenario and a bearish scenario. Keep it under 180 words. Plain prose.",
+          },
+          {
+            role: "user",
+            content: `Instrument ${data.symbol}, timeframe ${data.interval}. Rule summary: ${rules}. Last bars: ${JSON.stringify(tail)}. Data note: ${candles.note}`,
+          },
+        ],
+      }),
+    });
+    if (!res.ok) return { ok: false as const, rules, error: `Commentary unavailable (${res.status}). The rule-based read is unchanged.` };
+    const body = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+    const text = body.choices?.[0]?.message?.content?.trim() || "";
+    if (!text) return { ok: false as const, rules, error: "The model returned an empty note." };
+    return { ok: true as const, rules, text };
   });

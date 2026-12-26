@@ -1,34 +1,49 @@
-# TradePro
+# TradePro Elite
 
-Paper-trading terminal inspired by professional crypto exchanges. It is a full web app: accounts, a virtual wallet, live public market data, candlestick charts, order entry, and an admin desk.
+Paper trading desk for forex, gold, silver, indices, and a short list of commodities and crypto. It is a full web app: accounts, a virtual USD book, published market quotes, candlestick charts, working orders, a journal, and an admin desk.
 
-**This app does not place real orders and does not custody real funds.** Balances, deposits, and withdrawals are simulated and labeled as such.
+**This app does not place real orders and does not hold broker credentials.** Balances are simulated and labeled as such. Nothing is sent to a venue.
 
 ## What you can do
 
 - Sign up and sign in with email and password, Google, or X
 - Reset a password with an on-screen code (no mail server is wired into this deployment)
-- Verify an email address with an on-screen code for the same reason
-- Start with **100,000 virtual USDT**
-- Watch BTC, ETH, SOL, BNB, XRP, and other pairs
-- Chart 1m, 5m, 15m, 1h, 4h, 1d, and 1w candles
-- Place market and limit orders, attach stop-loss and take-profit on buys, and cancel working orders
-- Review the order book, recent public trades, your fills, and wallet history
-- Administer users, halt markets, and read platform stats if your account is an admin
+- Start with **100,000 virtual USD**
+- Watch majors, minors, exotics (including USD/PKR), gold, silver, COMEX futures, indices, and a few commodities and crypto names
+- Chart 1m through monthly bars as candlesticks, hollow candles, Heikin Ashi, bars, line, or area
+- Add moving averages, VWAP, Bollinger, Ichimoku, RSI, MACD, stochastic, CCI, ADX, ATR, volume, and OBV when the feed publishes the inputs
+- Draw horizontal lines, trendlines, and Fibonacci levels, then download a chart image
+- Place paper market, limit, and stop orders with stop-loss, take-profit, leverage, and a confirmation step
+- Size a position from account risk, and keep a private journal
+- Read an economic calendar and headlines that link back to the publisher
+- Administer users, halt a symbol, and read feed status if your account is an admin
 
 The first account created becomes the admin. Regular users cannot open admin data; the server checks the role.
 
 ## Market data
 
-Prices, candles, books, and trades are loaded from public Binance market-data endpoints (no API key, no trading permission). If that feed fails, the app falls back to CoinGecko, then to clearly labeled **simulated** prices. The interface shows which source is active.
+Quotes and candles are **not invented**.
+
+| What | Source | What it is |
+| --- | --- | --- |
+| Forex and metals bid/ask | Swissquote public best bid/offer | Polled, not a private stream |
+| Last price, day range, OHLC | Yahoo Finance chart API | Delayed public print |
+| Gold and silver candles | COMEX front month (`GC=F`, `SI=F`) | Exchange futures, not OTC spot history. Spot bid/ask stay on the Swissquote XAU/USD and XAG/USD quotes |
+| Daily FX fallback | Frankfurter (ECB reference) | Used only if Yahoo has no print. Labeled reference |
+| Calendar | Fair Economy Media weekly JSON | Forex Factory calendar file. Actuals only when that file includes them |
+| News | Federal Reserve, Yahoo Finance, BBC Business | Original links and publication times |
+
+If a feed fails, the symbol shows **No quote**. The desk does not substitute a random price.
+
+USD/PKR has a Yahoo print and no Swissquote bid/ask, so spread is shown as unpublished.
+
+Volume is shown only when the feed publishes it. FX volume is often blank.
 
 ## Stack
 
-- TanStack Start (React) and Tailwind CSS
-- Better Auth (email/password hashing plus Google and X)
-- Postgres (Neon when `DATABASE_URL` is set, embedded Postgres in local preview)
-- TradingView Lightweight Charts
-- Public Binance and CoinGecko market data
+The running app is TanStack Start (React, TypeScript, Tailwind) on this host, not a separate Next.js project. Auth is Better Auth (email plus Google and X). Postgres is Neon when `DATABASE_URL` is set, and embedded Postgres in local preview. Charts use TradingView Lightweight Charts.
+
+Optional chart commentary calls the xAI API from the server when `XAI_API_KEY` is present. It is user-initiated, capped, and worded as commentary rather than a signal. The rule-based read does not need that key.
 
 ## Setup
 
@@ -39,9 +54,7 @@ npm run dev
 
 The dev server listens on port 8080. You do not need a `.env` file for local preview.
 
-Copy `.env.example` if you want to point a deployment at your own Postgres. Never commit real secrets. `.gitignore` already excludes `.env`.
-
-Useful scripts:
+Copy `.env.example` if you point a deployment at your own Postgres. Never commit real secrets.
 
 - `npm run dev` — development server
 - `npm run build` — production build and database migrations
@@ -50,20 +63,26 @@ Useful scripts:
 
 ## Database
 
-Schema lives in `migrations/`. `0001_auth.sql` is the auth provider schema. `0002_tradepro.sql` is the paper wallet, orders, trades, and admin tables. Applied files are not edited in place; add a new numbered file for later changes.
+Schema lives in `migrations/`. `0001_auth.sql` is the auth provider schema. `0002_tradepro.sql` is the shared profile and ledger tables. `0003_elite.sql` is the forex paper book, preferences, and feed log. Applied files are not edited in place.
 
-## Security notes
+## Security
 
-- Passwords are hashed by Better Auth. The app never stores them in plaintext.
-- Every balance, order, and profile query is scoped to the signed-in user on the server.
+- Passwords are hashed by Better Auth.
+- Every balance, order, journal, and profile query is scoped to the signed-in user on the server.
 - Admin actions check the profile role on the server.
 - Suspended accounts cannot trade or move virtual funds.
-- Do not connect an exchange trading key to this codebase. It is paper-only by design.
+- Provider credentials stay on the server. This build does not use a private market-data key.
+- Do not connect an exchange trading key here. Live brokerage would need a regulated API and an explicit extra confirmation path that this version does not implement.
+
+## Publishing
+
+Production hosting for this workspace is the platform deploy (Vercel). Connect the repository from the host’s publish flow and let it inject `DATABASE_URL` and auth secrets. Do not put those values in the client bundle.
 
 ## Project layout
 
 - `src/routes` — pages and the auth API route
 - `src/lib/api.ts` — server functions the UI calls
-- `src/lib/engine.server.ts` — paper matching, wallet, and admin rules
-- `src/lib/market-data.server.ts` — public market feeds and the simulated fallback
-- `src/components` — shell, chart, and auth layout
+- `src/lib/engine.server.ts` — paper margin book, journal, and admin rules
+- `src/lib/market-data.server.ts` — public quotes, candles, calendar, and news
+- `src/lib/indicators.ts` — indicator math on the candle series
+- `src/components` — shell and chart

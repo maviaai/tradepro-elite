@@ -37,7 +37,7 @@ function RegisterPage() {
       } catch {
         /* account exists even if the code could not be issued */
       }
-      toast.success("Account created. 100,000 virtual USDT is waiting.");
+      toast.success("Account created. 100,000 virtual USD is on the book.");
       await navigate({ to: "/profile" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create the account");

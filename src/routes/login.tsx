@@ -30,7 +30,7 @@ function LoginPage() {
   }
 
   return (
-    <AuthFrame title="Sign in" subtitle="Use email or continue with Google or X. Paper funds stay on this account.">
+    <AuthFrame title="Sign in" subtitle="Email, Google, or X. Paper funds stay on this account and never leave the desk.">
       {!authEnabled && <p className="text-sm text-muted">Sign-in is disabled.</p>}
       {authEnabled && (
         <div className="space-y-3">

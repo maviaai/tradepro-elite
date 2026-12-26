@@ -9,10 +9,10 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "TradePro" },
+      { title: "TradePro Elite" },
       {
         name: "description",
-        content: "TradePro is a paper-trading terminal with live crypto markets, charts, and a virtual wallet.",
+        content: "TradePro Elite is a paper trading desk for forex, gold, and silver with published market quotes and charts.",
       },
       { name: "theme-color", content: "#0b0e11" },
     ],

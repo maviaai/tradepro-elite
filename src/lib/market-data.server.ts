@@ -1,59 +1,72 @@
 import {
-  INTERVALS,
-  PAIRS,
-  type BookLevel,
+  INSTRUMENTS,
+  activeSessions,
+  fxMarketOpen,
+  getInstrument,
+  sessionLabel,
   type Candle,
+  type Instrument,
   type Interval,
-  type MarketPayload,
-  type MarketSource,
-  type Pair,
-  type PublicTrade,
-  type Ticker,
-  getPair,
-} from "./pairs";
+  type Quote,
+  type QuoteQuality,
+} from "./instruments";
 
-const BINANCE_HOSTS = ["https://data-api.binance.vision", "https://api.binance.com"];
+const UA = "TradeProElite/1.0 (educational paper terminal)";
 const CACHE = new Map<string, { exp: number; value: unknown }>();
+const FLIGHT = new Map<string, Promise<unknown>>();
 
-const ILLUSTRATIVE: Record<string, { price: number; mcap: number }> = {
-  BTCUSDT: { price: 94250, mcap: 1.87e12 },
-  ETHUSDT: { price: 3320, mcap: 400e9 },
-  SOLUSDT: { price: 178, mcap: 86e9 },
-  BNBUSDT: { price: 648, mcap: 94e9 },
-  XRPUSDT: { price: 2.18, mcap: 125e9 },
-  DOGEUSDT: { price: 0.318, mcap: 47e9 },
-  ADAUSDT: { price: 0.84, mcap: 30e9 },
-  AVAXUSDT: { price: 37.4, mcap: 15e9 },
-  LINKUSDT: { price: 22.1, mcap: 14e9 },
-  DOTUSDT: { price: 7.4, mcap: 11e9 },
-  TONUSDT: { price: 5.6, mcap: 14e9 },
-  LTCUSDT: { price: 108, mcap: 8.2e9 },
-  SUIUSDT: { price: 3.35, mcap: 11e9 },
-  NEARUSDT: { price: 5.05, mcap: 6.1e9 },
+export type FeedCheck = { ok: boolean; latencyMs: number; checkedAt: string; detail: string };
+
+export type FeedHealth = {
+  yahoo: FeedCheck;
+  swissquote: FeedCheck;
+  frankfurter: FeedCheck;
+  calendar: FeedCheck;
+  news: FeedCheck;
 };
 
-const NOTES: Record<MarketSource, string> = {
-  binance: "Live public market data from Binance. Not investment advice. Paper orders are not sent to the exchange.",
-  coingecko: "Delayed public market data from CoinGecko. Not investment advice. Paper orders are not sent to any exchange.",
-  simulated: "Live feeds are unavailable. Prices below are simulated illustrations, not real market data.",
+const health: FeedHealth = {
+  yahoo: idle("Not checked yet"),
+  swissquote: idle("Not checked yet"),
+  frankfurter: idle("Not checked yet"),
+  calendar: idle("Not checked yet"),
+  news: idle("Not checked yet"),
 };
 
-function notesFor(source: MarketSource): string {
-  return NOTES[source];
+function idle(detail: string): FeedCheck {
+  return { ok: false, latencyMs: 0, checkedAt: "", detail };
 }
 
-async function fetchJson(url: string, ms = 7000): Promise<unknown> {
-  const res = await fetch(url, {
-    signal: AbortSignal.timeout(ms),
-    headers: { accept: "application/json" },
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+function mark(slot: keyof FeedHealth, ok: boolean, started: number, detail: string) {
+  health[slot] = {
+    ok,
+    latencyMs: Date.now() - started,
+    checkedAt: new Date().toISOString(),
+    detail: detail.slice(0, 240),
+  };
+  if (!ok) void logFailure(slot, detail);
 }
 
-function remember<T>(key: string, ttlMs: number, value: T): T {
-  CACHE.set(key, { exp: Date.now() + ttlMs, value });
-  return value;
+const logGate = new Map<string, number>();
+
+async function logFailure(source: string, message: string) {
+  const now = Date.now();
+  if ((logGate.get(source) ?? 0) > now) return;
+  logGate.set(source, now + 5 * 60_000);
+  try {
+    const { getSql } = await import("./db");
+    const sql = await getSql();
+    await sql`
+      insert into app_events (level, source, message)
+      values ('error', ${source}, ${message.slice(0, 500)})
+    `;
+  } catch {
+    /* table may not exist during the first boot */
+  }
+}
+
+export function feedHealth(): FeedHealth {
+  return health;
 }
 
 function recall<T>(key: string): T | null {
@@ -62,383 +75,521 @@ function recall<T>(key: string): T | null {
   return hit.value as T;
 }
 
-function roundPx(n: number): number {
-  if (n >= 1000) return Math.round(n * 100) / 100;
-  if (n >= 1) return Math.round(n * 10000) / 10000;
-  return Math.round(n * 1e6) / 1e6;
+function remember<T>(key: string, ttl: number, value: T): T {
+  CACHE.set(key, { exp: Date.now() + ttl, value });
+  return value;
 }
 
-function wobble(symbol: string, bucket: number): number {
-  const seed = symbol.split("").reduce((s, c) => s + c.charCodeAt(0), 0);
-  return 1 + Math.sin(bucket / 2 + seed) * 0.006 + Math.cos(bucket / 5 + seed / 3) * 0.003;
+function singleFlight<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
+  const hit = recall<T>(key);
+  if (hit) return Promise.resolve(hit);
+  const pending = FLIGHT.get(key) as Promise<T> | undefined;
+  if (pending) return pending;
+  const run = fn()
+    .then((value) => {
+      FLIGHT.delete(key);
+      return remember(key, ttl, value);
+    })
+    .catch((err) => {
+      FLIGHT.delete(key);
+      throw err;
+    });
+  FLIGHT.set(key, run);
+  return run;
 }
 
-function simulatedTickers(): Ticker[] {
-  const bucket = Math.floor(Date.now() / 30_000);
-  return PAIRS.map((p) => {
-    const base = ILLUSTRATIVE[p.symbol] ?? { price: 1, mcap: 0 };
-    const price = roundPx(base.price * wobble(p.symbol, bucket));
-    const changePct = Math.round(Math.sin(bucket / 3 + p.symbol.length) * 340) / 100;
-    return {
-      symbol: p.symbol,
-      base: p.base,
-      quote: p.quote,
-      name: p.name,
-      price,
-      changePct,
-      high: roundPx(price * 1.012),
-      low: roundPx(price * 0.988),
-      volume: Math.round(base.mcap * 0.04),
-      marketCap: base.mcap,
-      marketCapIllustrative: true,
-      enabled: true,
-    };
+async function getText(url: string, ms = 8000): Promise<string> {
+  const res = await fetch(url, {
+    signal: AbortSignal.timeout(ms),
+    headers: { accept: "application/json, text/plain, */*", "user-agent": UA },
   });
+  if (!res.ok) throw new Error(`HTTP ${res.status} for ${new URL(url).host}`);
+  return res.text();
 }
 
-function asTicker(pair: Pair, row: Partial<Ticker> & { price: number }): Ticker {
+async function getJson<T>(url: string, ms = 8000): Promise<T> {
+  return JSON.parse(await getText(url, ms)) as T;
+}
+
+async function pool<T, R>(items: T[], size: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(size, items.length) }, async () => {
+    while (cursor < items.length) {
+      const index = cursor;
+      cursor += 1;
+      out[index] = await fn(items[index]!);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+type YahooMeta = {
+  symbol?: string;
+  regularMarketPrice?: number;
+  chartPreviousClose?: number;
+  regularMarketDayHigh?: number;
+  regularMarketDayLow?: number;
+  regularMarketVolume?: number;
+  regularMarketTime?: number;
+  fiftyTwoWeekHigh?: number;
+  fiftyTwoWeekLow?: number;
+  shortName?: string;
+};
+
+type Spark = {
+  spark?: {
+    result?: { symbol: string; response?: { meta?: YahooMeta }[] }[];
+    error?: unknown;
+  };
+};
+
+export type Board = {
+  updatedAt: string;
+  fxOpen: boolean;
+  session: string;
+  sessions: string[];
+  disclaimer: string;
+  health: FeedHealth;
+  quotes: Quote[];
+};
+
+const DISCLAIMER =
+  "Prices are polled public quotes, not a live broker stream and not an order-book feed. Swissquote figures are that firm's published best bid/offer. Yahoo figures are delayed chart prints. Nothing here is a solicitation or a guarantee. Paper orders stay inside this app.";
+
+export async function loadBoard(): Promise<Board> {
+  return singleFlight("board", 15_000, buildBoard);
+}
+
+async function buildBoard(): Promise<Board> {
+  const yahoo = await yahooSpark(INSTRUMENTS.map((item) => item));
+  const swissSymbols = INSTRUMENTS.filter((item) => item.swiss);
+  const swiss = await swissQuotes(swissSymbols);
+  const now = new Date();
+  const open = fxMarketOpen(now);
+  const quotes = INSTRUMENTS.map((inst) => mergeQuote(inst, yahoo.get(inst.symbol), swiss.get(inst.symbol), now, open));
+  const missingFx = quotes.filter((q) => q.quality === "unavailable" && q.class !== "index" && ["major", "minor", "exotic"].includes(q.class));
+  if (missingFx.length) {
+    const ref = await frankfurterMids();
+    if (ref) {
+      for (const q of quotes) {
+        if (q.quality !== "unavailable") continue;
+        const mid = ref.mids[q.symbol];
+        if (!(mid > 0)) continue;
+        q.mid = mid;
+        q.quality = "reference";
+        q.source = "Frankfurter ECB reference";
+        q.asOf = ref.date;
+        q.session = sessionLabel(now);
+      }
+    }
+  }
   return {
-    symbol: pair.symbol,
-    base: pair.base,
-    quote: pair.quote,
-    name: pair.name,
-    price: row.price,
-    changePct: row.changePct ?? 0,
-    high: row.high ?? row.price,
-    low: row.low ?? row.price,
-    volume: row.volume ?? 0,
-    marketCap: row.marketCap ?? null,
-    marketCapIllustrative: row.marketCapIllustrative ?? false,
-    enabled: true,
+    updatedAt: new Date().toISOString(),
+    fxOpen: open,
+    session: sessionLabel(now),
+    sessions: activeSessions(now),
+    disclaimer: DISCLAIMER,
+    health,
+    quotes,
   };
 }
 
-async function fromBinance(): Promise<Ticker[]> {
-  const symbols = encodeURIComponent(JSON.stringify(PAIRS.map((p) => p.symbol)));
-  let payload: unknown = null;
-  let last = "unreachable";
-  for (const host of BINANCE_HOSTS) {
-    try {
-      payload = await fetchJson(`${host}/api/v3/ticker/24hr?symbols=${symbols}`);
-      break;
-    } catch (err) {
-      last = err instanceof Error ? err.message : "failed";
-    }
+function mergeQuote(
+  inst: Instrument,
+  yahoo: YahooPrint | undefined,
+  swiss: SwissPrint | undefined,
+  now: Date,
+  open: boolean,
+): Quote {
+  const session = inst.marginClass === "fx" || inst.class === "metal" ? (open ? sessionLabel(now) : "FX closed") : "See exchange hours";
+  let bid = swiss?.bid ?? null;
+  let ask = swiss?.ask ?? null;
+  let mid = swiss && bid != null && ask != null ? (bid + ask) / 2 : yahoo?.price ?? null;
+  let quality: QuoteQuality = "unavailable";
+  let source = "Unavailable";
+  let asOf: string | null = null;
+  if (swiss && bid != null && ask != null) {
+    quality = "bbo";
+    source = "Swissquote public BBO";
+    asOf = swiss.asOf;
+  } else if (yahoo?.price) {
+    quality = "delayed";
+    source = "Yahoo Finance";
+    asOf = yahoo.asOf;
+    bid = null;
+    ask = null;
+    mid = yahoo.price;
   }
-  if (!Array.isArray(payload)) throw new Error(last);
-  const bySymbol = new Map<string, Record<string, string>>();
-  for (const row of payload) {
-    if (row && typeof row === "object" && "symbol" in row) {
-      bySymbol.set(String((row as { symbol: string }).symbol), row as Record<string, string>);
-    }
+  const spread = bid != null && ask != null ? ask - bid : null;
+  let changePct =
+    yahoo?.previous && yahoo.price ? ((yahoo.price - yahoo.previous) / yahoo.previous) * 100 : null;
+  if (changePct != null && mid && yahoo?.price && Math.abs(yahoo.price - mid) / mid > 0.002) {
+    // Day change is from the chart series. Hide it when that series is not this quote (spot vs futures).
+    changePct = null;
   }
-  return PAIRS.map((pair) => {
-    const row = bySymbol.get(pair.symbol);
-    if (!row) throw new Error(`Missing ${pair.symbol}`);
-    return asTicker(pair, {
-      price: Number(row.lastPrice),
-      changePct: Number(row.priceChangePercent),
-      high: Number(row.highPrice),
-      low: Number(row.lowPrice),
-      volume: Number(row.quoteVolume),
-      marketCap: null,
-      marketCapIllustrative: false,
-    });
-  });
+  const volume = yahoo && yahoo.volume > 0 ? yahoo.volume : null;
+  return {
+    symbol: inst.symbol,
+    display: inst.display,
+    name: inst.name,
+    class: inst.class,
+    bid,
+    ask,
+    mid,
+    spread,
+    spreadPips: spread != null ? spread / inst.pip : null,
+    changePct: changePct == null || !Number.isFinite(changePct) ? null : changePct,
+    high: yahoo?.high ?? null,
+    low: yahoo?.low ?? null,
+    volume,
+    volumePublished: volume != null,
+    quality,
+    source,
+    asOf,
+    session,
+    chartNote: inst.chartNote,
+  };
 }
 
-async function fromCoinGecko(): Promise<Ticker[]> {
-  const ids = PAIRS.map((p) => p.coingeckoId).join(",");
-  const payload = await fetchJson(
-    `https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=${ids}&order=market_cap_desc&price_change_percentage=24h&precision=full`,
-  );
-  if (!Array.isArray(payload)) throw new Error("Unexpected CoinGecko payload");
-  const byId = new Map<string, Record<string, unknown>>();
-  for (const row of payload) {
-    if (row && typeof row === "object" && "id" in row) byId.set(String((row as { id: string }).id), row as Record<string, unknown>);
+type YahooPrint = { price: number; previous: number | null; high: number | null; low: number | null; volume: number; asOf: string | null };
+type SwissPrint = { bid: number; ask: number; asOf: string | null };
+
+async function yahooSpark(list: Instrument[]): Promise<Map<string, YahooPrint>> {
+  const started = Date.now();
+  const out = new Map<string, YahooPrint>();
+  try {
+    const chunks: Instrument[][] = [];
+    for (let i = 0; i < list.length; i += 12) chunks.push(list.slice(i, i + 12));
+    for (const chunk of chunks) {
+      const symbols = chunk.map((item) => item.yahoo).join(",");
+      const url = `https://query1.finance.yahoo.com/v7/finance/spark?symbols=${encodeURIComponent(symbols)}&range=1d&interval=1d`;
+      const payload = await getJson<Spark>(url, 9000);
+      const rows = payload.spark?.result ?? [];
+      const byYahoo = new Map(rows.map((row) => [row.symbol, row.response?.[0]?.meta]));
+      for (const inst of chunk) {
+        const meta = byYahoo.get(inst.yahoo);
+        const price = num(meta?.regularMarketPrice);
+        if (!(price > 0)) continue;
+        const time = meta?.regularMarketTime;
+        out.set(inst.symbol, {
+          price,
+          previous: num(meta?.chartPreviousClose) || null,
+          high: num(meta?.regularMarketDayHigh) || null,
+          low: num(meta?.regularMarketDayLow) || null,
+          volume: num(meta?.regularMarketVolume),
+          asOf: time ? new Date(time * 1000).toISOString() : null,
+        });
+      }
+    }
+    if (out.size < 8) throw new Error(`Yahoo returned ${out.size} quotes`);
+    mark("yahoo", true, started, `${out.size} symbols`);
+  } catch (err) {
+    mark("yahoo", false, started, err instanceof Error ? err.message : "Yahoo failed");
   }
-  return PAIRS.map((pair) => {
-    const row = byId.get(pair.coingeckoId);
-    if (!row) throw new Error(`Missing ${pair.coingeckoId}`);
-    const price = Number(row.current_price);
-    return asTicker(pair, {
-      price,
-      changePct: Number(row.price_change_percentage_24h ?? 0),
-      high: Number(row.high_24h ?? price),
-      low: Number(row.low_24h ?? price),
-      volume: Number(row.total_volume ?? 0),
-      marketCap: row.market_cap == null ? null : Number(row.market_cap),
-      marketCapIllustrative: false,
-    });
-  });
+  return out;
 }
 
-async function capsByBase(): Promise<Map<string, number>> {
-  const payload = await fetchJson("https://api.coinpaprika.com/v1/tickers?quotes=USD", 4000);
-  if (!Array.isArray(payload)) throw new Error("Unexpected market-cap payload");
-  const wanted = new Set(PAIRS.map((pair) => pair.base));
-  const caps = new Map<string, number>();
-  for (const row of payload) {
-    if (!row || typeof row !== "object") continue;
-    const symbol = String((row as { symbol?: string }).symbol ?? "");
-    if (!wanted.has(symbol) || caps.has(symbol)) continue;
-    const cap = Number(
-      (row as { quotes?: { USD?: { market_cap?: number } } }).quotes?.USD?.market_cap,
+async function swissQuotes(list: Instrument[]): Promise<Map<string, SwissPrint>> {
+  const started = Date.now();
+  const out = new Map<string, SwissPrint>();
+  try {
+    const rows = await pool(list, 6, async (inst) => {
+      if (!inst.swiss) return null;
+      const url = `https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/${inst.swiss.base}/${inst.swiss.quote}`;
+      try {
+        const payload = await getJson<SqRow[]>(url, 8000);
+        const book = payload?.[0];
+        const profiles = book?.spreadProfilePrices ?? [];
+        const pick =
+          profiles.find((p) => p.spreadProfile === "elite") ??
+          profiles.find((p) => p.spreadProfile === "prime") ??
+          profiles.find((p) => p.spreadProfile === "premium") ??
+          profiles[0];
+        if (!pick || !(pick.bid > 0) || !(pick.ask > 0)) return null;
+        return {
+          symbol: inst.symbol,
+          bid: pick.bid,
+          ask: pick.ask,
+          asOf: book?.ts ? new Date(book.ts).toISOString() : null,
+        };
+      } catch {
+        return null;
+      }
+    });
+    for (const row of rows) {
+      if (row) out.set(row.symbol, row);
+    }
+    if (!out.size) throw new Error("Swissquote returned no quotes");
+    mark("swissquote", true, started, `${out.size} bid/ask pairs`);
+  } catch (err) {
+    mark("swissquote", false, started, err instanceof Error ? err.message : "Swissquote failed");
+  }
+  return out;
+}
+
+type SqRow = { ts?: number; spreadProfilePrices?: { spreadProfile: string; bid: number; ask: number }[] };
+
+async function frankfurterMids(): Promise<{ date: string; mids: Record<string, number> } | null> {
+  const started = Date.now();
+  try {
+    const payload = await getJson<{ date: string; rates: Record<string, number> }>(
+      "https://api.frankfurter.app/latest?from=USD",
+      8000,
     );
-    if (cap > 0) caps.set(symbol, cap);
-  }
-  if (caps.size < 5) throw new Error("Market caps incomplete");
-  return caps;
-}
-
-function applyCaps(tickers: Ticker[], caps: Map<string, number>): Ticker[] {
-  return tickers.map((ticker) => ({
-    ...ticker,
-    marketCap: caps.get(ticker.base) ?? ticker.marketCap,
-    marketCapIllustrative: false,
-  }));
-}
-
-export async function loadMarkets(): Promise<MarketPayload> {
-  const hit = recall<MarketPayload>("markets");
-  if (hit) return hit;
-  try {
-    let tickers = await fromBinance();
-    try {
-      const caps = await capsByBase();
-      tickers = applyCaps(tickers, caps);
-    } catch {
-      /* prices still valid without market cap */
+    const rates = payload.rates ?? {};
+    const mids: Record<string, number> = {};
+    const usd = (ccy: string) => (ccy === "USD" ? 1 : rates[ccy]);
+    for (const inst of INSTRUMENTS) {
+      if (inst.marginClass !== "fx") continue;
+      const b = usd(inst.base);
+      const q = usd(inst.quote);
+      if (b && q) mids[inst.symbol] = q / b;
     }
-    return remember("markets", 12_000, {
-      source: "binance",
-      note: notesFor("binance"),
-      updatedAt: new Date().toISOString(),
-      tickers,
-    });
-  } catch {
-    /* try coingecko alone */
-  }
-  try {
-    const tickers = await fromCoinGecko();
-    return remember("markets", 20_000, {
-      source: "coingecko",
-      note: notesFor("coingecko"),
-      updatedAt: new Date().toISOString(),
-      tickers,
-    });
-  } catch {
-    /* fall through */
-  }
-  return remember("markets", 8_000, {
-    source: "simulated",
-    note: notesFor("simulated"),
-    updatedAt: new Date().toISOString(),
-    tickers: simulatedTickers(),
-  });
-}
-
-export async function priceOf(symbol: string): Promise<{ price: number; source: MarketSource } | null> {
-  const pair = getPair(symbol);
-  if (!pair) return null;
-  const markets = await loadMarkets();
-  const ticker = markets.tickers.find((t) => t.symbol === pair.symbol);
-  if (!ticker || !(ticker.price > 0)) return null;
-  return { price: ticker.price, source: markets.source };
-}
-
-function intervalMs(interval: Interval): number {
-  switch (interval) {
-    case "1m":
-      return 60_000;
-    case "5m":
-      return 300_000;
-    case "15m":
-      return 900_000;
-    case "1h":
-      return 3_600_000;
-    case "4h":
-      return 14_400_000;
-    case "1d":
-      return 86_400_000;
-    case "1w":
-      return 604_800_000;
+    mark("frankfurter", true, started, `ECB ${payload.date}`);
+    return { date: `${payload.date}T16:00:00.000Z`, mids };
+  } catch (err) {
+    mark("frankfurter", false, started, err instanceof Error ? err.message : "Frankfurter failed");
+    return null;
   }
 }
 
-function simulatedCandles(symbol: string, interval: Interval): Candle[] {
-  const base = ILLUSTRATIVE[symbol]?.price ?? 1;
-  const step = intervalMs(interval);
-  const now = Math.floor(Date.now() / step) * step;
-  const count = 180;
-  let price = base * 0.92;
-  const candles: Candle[] = [];
-  for (let i = count - 1; i >= 0; i -= 1) {
-    const t = now - i * step;
-    const drift = Math.sin(i / 9 + symbol.length) * 0.004;
-    const open = price;
-    const close = open * (1 + drift + Math.cos(i / 5) * 0.002);
-    const high = Math.max(open, close) * (1 + 0.0015);
-    const low = Math.min(open, close) * (1 - 0.0015);
-    candles.push({
-      time: Math.floor(t / 1000),
-      open: roundPx(open),
-      high: roundPx(high),
-      low: roundPx(low),
-      close: roundPx(close),
-      volume: Math.round(base * 20 * (1 + Math.abs(Math.sin(i)))),
-    });
-    price = close;
-  }
-  return candles;
-}
+const RANGE: Record<Interval, { interval: string; range: string; bucket?: number }> = {
+  "1m": { interval: "1m", range: "5d" },
+  "3m": { interval: "1m", range: "5d", bucket: 180 },
+  "5m": { interval: "5m", range: "5d" },
+  "15m": { interval: "15m", range: "1mo" },
+  "30m": { interval: "30m", range: "1mo" },
+  "1h": { interval: "60m", range: "3mo" },
+  "2h": { interval: "60m", range: "3mo", bucket: 7200 },
+  "4h": { interval: "60m", range: "6mo", bucket: 14400 },
+  "1d": { interval: "1d", range: "5y" },
+  "1w": { interval: "1wk", range: "10y" },
+  "1mo": { interval: "1mo", range: "max" },
+};
 
-function parseKlines(payload: unknown): Candle[] {
-  if (!Array.isArray(payload)) throw new Error("Bad klines");
-  const candles: Candle[] = [];
-  for (const row of payload) {
-    if (!Array.isArray(row) || row.length < 6) continue;
-    candles.push({
-      time: Math.floor(Number(row[0]) / 1000),
-      open: Number(row[1]),
-      high: Number(row[2]),
-      low: Number(row[3]),
-      close: Number(row[4]),
-      volume: Number(row[5]),
-    });
-  }
-  if (candles.length < 10) throw new Error("Not enough candles");
-  return candles;
-}
-
-export async function loadCandles(
-  symbol: string,
-  interval: string,
-): Promise<{ source: MarketSource; note: string; candles: Candle[] }> {
-  const pair = getPair(symbol);
-  if (!pair) throw new Error("Unknown market");
-  if (!INTERVALS.includes(interval as Interval)) throw new Error("Unknown timeframe");
-  const iv = interval as Interval;
-  const key = `k:${pair.symbol}:${iv}`;
-  const hit = recall<{ source: MarketSource; note: string; candles: Candle[] }>(key);
-  if (hit) return hit;
-  for (const host of BINANCE_HOSTS) {
-    try {
-      const payload = await fetchJson(
-        `${host}/api/v3/klines?symbol=${pair.symbol}&interval=${iv}&limit=300`,
-      );
-      return remember(key, 15_000, {
-        source: "binance",
-        note: notesFor("binance"),
-        candles: parseKlines(payload),
-      });
-    } catch {
-      /* next host */
-    }
-  }
-  return remember(key, 15_000, {
-    source: "simulated",
-    note: "Candles are simulated because exchange klines could not be loaded. They are not real prices.",
-    candles: simulatedCandles(pair.symbol, iv),
-  });
-}
-
-function syntheticBook(price: number): { bids: BookLevel[]; asks: BookLevel[] } {
-  const bids: BookLevel[] = [];
-  const asks: BookLevel[] = [];
-  for (let i = 1; i <= 14; i += 1) {
-    const spread = price * 0.00018 * i;
-    const size = Math.round((0.4 + (i % 5) * 0.35) * (price > 1000 ? 0.8 : price > 10 ? 12 : 800) * 1000) / 1000;
-    bids.push({ price: roundPx(price - spread), size });
-    asks.push({ price: roundPx(price + spread), size: Math.round(size * 0.92 * 1000) / 1000 });
-  }
-  return { bids, asks };
-}
-
-export async function loadBook(symbol: string): Promise<{
-  source: MarketSource;
+export type CandlePayload = {
+  symbol: string;
+  interval: Interval;
+  source: string;
   note: string;
-  bids: BookLevel[];
-  asks: BookLevel[];
-}> {
-  const pair = getPair(symbol);
-  if (!pair) throw new Error("Unknown market");
-  const key = `book:${pair.symbol}`;
-  const hit = recall<{ source: MarketSource; note: string; bids: BookLevel[]; asks: BookLevel[] }>(key);
-  if (hit) return hit;
-  for (const host of BINANCE_HOSTS) {
-    try {
-      const payload = (await fetchJson(`${host}/api/v3/depth?symbol=${pair.symbol}&limit=20`)) as {
-        bids?: [string, string][];
-        asks?: [string, string][];
-      };
-      const bids = (payload.bids ?? []).slice(0, 14).map(([p, s]) => ({ price: Number(p), size: Number(s) }));
-      const asks = (payload.asks ?? []).slice(0, 14).map(([p, s]) => ({ price: Number(p), size: Number(s) }));
-      if (!bids.length || !asks.length) throw new Error("empty book");
-      return remember(key, 5_000, {
-        source: "binance",
-        note: notesFor("binance"),
-        bids,
-        asks,
-      });
-    } catch {
-      /* next */
-    }
-  }
-  const px = (await priceOf(pair.symbol))?.price ?? ILLUSTRATIVE[pair.symbol]?.price ?? 1;
-  const book = syntheticBook(px);
-  return remember(key, 5_000, {
-    source: "simulated",
-    note: "Order book is simulated because exchange depth could not be loaded.",
-    ...book,
-  });
+  updatedAt: string;
+  volumePublished: boolean;
+  candles: Candle[];
+};
+
+export async function loadCandles(symbol: string, interval: Interval): Promise<CandlePayload> {
+  const inst = getInstrument(symbol);
+  if (!inst) throw new Error("Unknown market");
+  return singleFlight(`c:${inst.symbol}:${interval}`, interval.endsWith("m") || interval.endsWith("h") ? 45_000 : 5 * 60_000, () =>
+    fetchCandles(inst, interval),
+  );
 }
 
-export async function loadTape(symbol: string): Promise<{
-  source: MarketSource;
-  note: string;
-  trades: PublicTrade[];
-}> {
-  const pair = getPair(symbol);
-  if (!pair) throw new Error("Unknown market");
-  const key = `tape:${pair.symbol}`;
-  const hit = recall<{ source: MarketSource; note: string; trades: PublicTrade[] }>(key);
-  if (hit) return hit;
-  for (const host of BINANCE_HOSTS) {
-    try {
-      const payload = (await fetchJson(`${host}/api/v3/trades?symbol=${pair.symbol}&limit=30`)) as {
-        price: string;
-        qty: string;
-        time: number;
-        isBuyerMaker: boolean;
+async function fetchCandles(inst: Instrument, interval: Interval): Promise<CandlePayload> {
+  const spec = RANGE[interval];
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(inst.yahoo)}?interval=${spec.interval}&range=${spec.range}&includePrePost=false`;
+  const payload = await getJson<{
+    chart?: {
+      result?: {
+        timestamp?: number[];
+        indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] }[] };
       }[];
-      if (!Array.isArray(payload) || payload.length === 0) throw new Error("empty tape");
-      const trades: PublicTrade[] = payload
-        .map((row) => ({
-          price: Number(row.price),
-          quantity: Number(row.qty),
-          time: Number(row.time),
-          side: (row.isBuyerMaker ? "sell" : "buy") as "buy" | "sell",
-        }))
-        .reverse();
-      return remember(key, 5_000, { source: "binance", note: notesFor("binance"), trades });
-    } catch {
-      /* next */
-    }
-  }
-  const px = (await priceOf(pair.symbol))?.price ?? 1;
-  const trades: PublicTrade[] = Array.from({ length: 18 }, (_, i) => {
-    const side = i % 2 === 0 ? "buy" : "sell";
-    return {
-      price: roundPx(px * (1 + (i - 9) * 0.00008)),
-      quantity: Math.round((0.02 + (i % 4) * 0.03) * 1000) / 1000,
-      time: Date.now() - i * 4000,
-      side,
+      error?: { description?: string } | null;
     };
+  }>(url, 10000);
+  const result = payload.chart?.result?.[0];
+  if (!result?.timestamp?.length) {
+    throw new Error(payload.chart?.error?.description || "No candles from Yahoo Finance");
+  }
+  const quote = result.indicators?.quote?.[0];
+  const candles: Candle[] = [];
+  result.timestamp.forEach((time, i) => {
+    const open = quote?.open?.[i];
+    const high = quote?.high?.[i];
+    const low = quote?.low?.[i];
+    const close = quote?.close?.[i];
+    if (open == null || high == null || low == null || close == null) return;
+    if (![open, high, low, close].every((n) => Number.isFinite(n) && n > 0)) return;
+    candles.push({
+      time,
+      open,
+      high,
+      low,
+      close,
+      volume: Number(quote?.volume?.[i] ?? 0) || 0,
+    });
   });
-  return remember(key, 5_000, {
-    source: "simulated",
-    note: "Recent trades are simulated because the public trade feed could not be loaded.",
-    trades,
+  const series = spec.bucket ? resample(candles, spec.bucket) : candles;
+  if (series.length < 2) throw new Error("Yahoo returned too few candles");
+  const volumePublished = series.some((c) => c.volume > 0);
+  const note = [
+    `OHLC from Yahoo Finance (${inst.yahoo}), polled ${new Date().toISOString()}.`,
+    volumePublished ? "Volume is the figure Yahoo published." : "This feed did not publish volume. Volume indicators stay off rather than showing a made-up series.",
+    inst.chartNote ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return {
+    symbol: inst.symbol,
+    interval,
+    source: "Yahoo Finance",
+    note,
+    updatedAt: new Date().toISOString(),
+    volumePublished,
+    candles: series,
+  };
+}
+
+function resample(candles: Candle[], seconds: number): Candle[] {
+  const buckets = new Map<number, Candle>();
+  for (const candle of candles) {
+    const time = Math.floor(candle.time / seconds) * seconds;
+    const prev = buckets.get(time);
+    if (!prev) {
+      buckets.set(time, { ...candle, time });
+      continue;
+    }
+    prev.high = Math.max(prev.high, candle.high);
+    prev.low = Math.min(prev.low, candle.low);
+    prev.close = candle.close;
+    prev.volume += candle.volume;
+  }
+  return [...buckets.values()].sort((a, b) => a.time - b.time);
+}
+
+export async function priceOf(symbol: string): Promise<Quote | null> {
+  const board = await loadBoard();
+  return board.quotes.find((q) => q.symbol === symbol) ?? null;
+}
+
+export async function midsOf(): Promise<Record<string, number>> {
+  const board = await loadBoard();
+  const mids: Record<string, number> = {};
+  for (const q of board.quotes) {
+    if (q.mid && q.mid > 0) mids[q.symbol] = q.mid;
+  }
+  return mids;
+}
+
+function num(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) ? n : 0;
+}
+
+export type CalendarEvent = {
+  title: string;
+  country: string;
+  date: string;
+  impact: string;
+  forecast: string;
+  previous: string;
+  actual: string;
+};
+
+export async function loadCalendar(): Promise<{ source: string; fetchedAt: string; events: CalendarEvent[] }> {
+  return singleFlight("calendar", 10 * 60_000, async () => {
+    const started = Date.now();
+    try {
+      const payload = await getJson<Record<string, string>[]>(
+        "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
+        8000,
+      );
+      const events = (Array.isArray(payload) ? payload : []).map((row) => ({
+        title: String(row.title ?? ""),
+        country: String(row.country ?? ""),
+        date: String(row.date ?? ""),
+        impact: String(row.impact ?? ""),
+        forecast: String(row.forecast ?? ""),
+        previous: String(row.previous ?? ""),
+        actual: String(row.actual ?? ""),
+      }));
+      mark("calendar", true, started, `${events.length} events`);
+      return {
+        source:
+          "Fair Economy Media weekly JSON (Forex Factory calendar). Actuals appear only when that file includes them. Not an official statistics-office feed.",
+        fetchedAt: new Date().toISOString(),
+        events,
+      };
+    } catch (err) {
+      mark("calendar", false, started, err instanceof Error ? err.message : "Calendar failed");
+      throw new Error("Economic calendar is unavailable right now");
+    }
   });
+}
+
+export type NewsItem = {
+  title: string;
+  link: string;
+  publishedAt: string;
+  source: string;
+  topic: "macro" | "gold" | "silver" | "forex" | "central-bank";
+};
+
+export async function loadNews(): Promise<{ fetchedAt: string; items: NewsItem[] }> {
+  return singleFlight("news", 10 * 60_000, async () => {
+    const started = Date.now();
+    const feeds: { url: string; source: string; topic: NewsItem["topic"] }[] = [
+      { url: "https://www.federalreserve.gov/feeds/press_all.xml", source: "Federal Reserve", topic: "central-bank" },
+      { url: "https://feeds.finance.yahoo.com/rss/2.0/headline?s=GC=F&region=US&lang=en-US", source: "Yahoo Finance", topic: "gold" },
+      { url: "https://feeds.finance.yahoo.com/rss/2.0/headline?s=SI=F&region=US&lang=en-US", source: "Yahoo Finance", topic: "silver" },
+      { url: "https://feeds.finance.yahoo.com/rss/2.0/headline?s=EURUSD=X&region=US&lang=en-US", source: "Yahoo Finance", topic: "forex" },
+      { url: "https://feeds.bbci.co.uk/news/business/rss.xml", source: "BBC Business", topic: "macro" },
+    ];
+    const batches = await Promise.all(
+      feeds.map(async (feed) => {
+        try {
+          const xml = await getText(feed.url, 8000);
+          return parseRss(xml, feed.source, feed.topic).slice(0, 8);
+        } catch {
+          return [] as NewsItem[];
+        }
+      }),
+    );
+    const items = batches.flat().sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
+    if (!items.length) {
+      mark("news", false, started, "All news feeds failed");
+      throw new Error("News feeds are unavailable right now");
+    }
+    mark("news", true, started, `${items.length} headlines`);
+    return { fetchedAt: new Date().toISOString(), items };
+  });
+}
+
+function parseRss(xml: string, source: string, topic: NewsItem["topic"]): NewsItem[] {
+  const chunks = xml.match(/<item[\s\S]*?<\/item>/gi) ?? [];
+  return chunks
+    .map((chunk) => {
+      const title = decodeXml(strip(tag(chunk, "title")));
+      const link = decodeXml(strip(tag(chunk, "link")));
+      const publishedAt = strip(tag(chunk, "pubDate")) || new Date().toISOString();
+      const parsed = Date.parse(publishedAt);
+      return {
+        title,
+        link,
+        publishedAt: Number.isNaN(parsed) ? new Date().toISOString() : new Date(parsed).toISOString(),
+        source,
+        topic,
+      };
+    })
+    .filter((item) => item.title && item.link.startsWith("http"));
+}
+
+function tag(chunk: string, name: string): string {
+  const match = chunk.match(new RegExp(`<${name}[^>]*>([\\s\\S]*?)</${name}>`, "i"));
+  return match?.[1] ?? "";
+}
+
+function strip(value: string): string {
+  return value.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1").replace(/<[^>]+>/g, "").trim();
+}
+
+function decodeXml(value: string): string {
+  return value
+    .replace(/&/g, "&")
+    .replace(/</g, "<")
+    .replace(/>/g, ">")
+    .replace(/"/g, '"')
+    .replace(/&#39;/g, "'");
 }

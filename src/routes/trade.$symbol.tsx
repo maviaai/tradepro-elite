@@ -1,294 +1,294 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
-import { CandleChart } from "@/components/candle-chart";
-import { cancelOrder, getBook, getCandles, getDashboard, getTape, placeOrder } from "@/lib/api";
+import { TerminalChart, type ChartType } from "@/components/terminal-chart";
+import { Quality } from "@/routes/index";
+import { closePosition, getBoard, getCandles, getDashboard, placeOrder } from "@/lib/api";
+import { readFrame, ruleSummary } from "@/lib/analysis";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { cn } from "@/lib/cn";
-import { fmt, fmtPct, fmtPx, fmtQty } from "@/lib/format";
-import { FEE_RATE, INTERVALS, PAIRS, getPair, type Interval } from "@/lib/pairs";
+import { fmt, fmtPct } from "@/lib/format";
+import { INTERVALS, fmtDigits, getInstrument, notionalUsd, pipValueUsd, type Interval } from "@/lib/instruments";
 import { usePoll } from "@/lib/use-poll";
 
 export const Route = createFileRoute("/trade/$symbol")({ component: TradePage });
 
 function TradePage() {
-  const { symbol: raw } = Route.useParams();
-  const symbol = raw.toUpperCase();
-  const pair = getPair(symbol);
+  const { symbol } = Route.useParams();
+  const inst = getInstrument(symbol);
   const { user } = useCurrentUserState();
   const [interval, setInterval] = useState<Interval>("1h");
-  const [side, setSide] = useState<"buy" | "sell">("buy");
-  const [orderType, setOrderType] = useState<"market" | "limit">("market");
-  const [qty, setQty] = useState("");
-  const [price, setPrice] = useState("");
-  const [stop, setStop] = useState("");
-  const [take, setTake] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-
-  const markets = usePoll("trade-markets", 10000, () => import("@/lib/api").then((m) => m.getMarkets()));
-  const candles = usePoll(`${symbol}:${interval}`, 15000, () => getCandles({ data: { symbol, interval } }));
-  const book = usePoll(`book:${symbol}`, 5000, () => getBook({ data: { symbol } }));
-  const tape = usePoll(`tape:${symbol}`, 5000, () => getTape({ data: { symbol } }));
-  const account = usePoll(user ? `acct:${user.id}:${symbol}` : "signed-out", 10000, () =>
-    user ? getDashboard() : Promise.resolve(null),
+  const [chartType, setChartType] = useState<ChartType>("candle");
+  const [layout, setLayout] = useState<1 | 2 | 4>(1);
+  const board = usePoll("board", 20000, () => getBoard());
+  const candles = usePoll(`${symbol}:${interval}`, 30000, () => getCandles({ data: { symbol, interval } }));
+  const book = usePoll(user ? `${user.id}:book` : "off", 20000, () => (user ? getDashboard() : Promise.resolve(null)));
+  const quote = board.data?.quotes.find((row) => row.symbol === symbol);
+  const mids = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const row of board.data?.quotes ?? []) if (row.mid) map[row.symbol] = row.mid;
+    return map;
+  }, [board.data]);
+  const watch = (board.data?.quotes ?? []).filter((row) =>
+    ["XAUUSD", "XAGUSD", "EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "GCF", "SIF"].includes(row.symbol) ||
+    (book.data?.favorites ?? []).includes(row.symbol),
   );
+  const read = candles.data ? readFrame(interval, candles.data.candles) : null;
 
-  const ticker = markets.data?.tickers.find((item) => item.symbol === symbol);
-  const holding = account.data?.holdings.find((item) => item.asset === pair?.base);
-  const usdt = account.data?.usdtAvailable ?? 0;
-
-  const estimate = useMemo(() => {
-    const quantity = Number(qty);
-    const px = orderType === "limit" ? Number(price) : ticker?.price ?? 0;
-    if (!(quantity > 0) || !(px > 0)) return null;
-    const quote = quantity * px;
-    const fee = quote * FEE_RATE;
-    return { quote, fee, total: side === "buy" ? quote + fee : quote - fee };
-  }, [qty, price, orderType, ticker, side]);
-
-  if (!pair) {
+  if (!inst) {
     return (
       <AppShell>
-        <p className="text-muted">Unknown market. <Link to="/markets" className="text-gold">Back to markets</Link></p>
+        <p className="p-6 text-sm">That symbol is not on this desk. <Link to="/markets" className="text-gold">Browse markets</Link></p>
       </AppShell>
     );
   }
 
-  function applyPercent(pct: number) {
-    const px = orderType === "limit" ? Number(price) || ticker?.price || 0 : ticker?.price || 0;
-    if (!(px > 0)) return;
-    if (side === "buy") setQty(((usdt * pct) / (px * (1 + FEE_RATE))).toFixed(6));
-    else setQty(((holding?.available ?? 0) * pct).toFixed(6));
-  }
+  const slots = layout === 1 ? [symbol] : layout === 2 ? [symbol, symbol === "XAUUSD" ? "XAGUSD" : "XAUUSD"] : [symbol, "EURUSD", "XAUUSD", "USDJPY"];
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!user) {
-      toast.error("Sign in to place a paper order");
-      return;
-    }
-    setSubmitting(true);
+  return (
+    <AppShell>
+      <div className="grid lg:grid-cols-[16rem_minmax(0,1fr)_20rem]">
+        <aside className="hidden border-r border-line lg:block">
+          <p className="px-3 py-2 text-xs uppercase tracking-wide text-faint">Watchlist</p>
+          <ul>
+            {watch.map((row) => (
+              <li key={row.symbol}>
+                <Link to="/trade/$symbol" params={{ symbol: row.symbol }} className={row.symbol === symbol ? "flex items-center justify-between bg-raised px-3 py-2 text-sm" : "flex items-center justify-between px-3 py-2 text-sm"}>
+                  <span>{row.display}</span>
+                  <span className="text-right">
+                    <span className="num block">{row.mid == null ? "—" : fmtDigits(row.mid, instOf(row.symbol))}</span>
+                    <span className={row.changePct != null && row.changePct >= 0 ? "num text-xs text-up" : "num text-xs text-down"}>{row.changePct == null ? "" : fmtPct(row.changePct)}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </aside>
+        <section className="min-w-0 border-r border-line">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+            <div>
+              <h1 className="text-lg font-semibold">{inst.display}</h1>
+              <p className="text-xs text-muted">{inst.name}</p>
+            </div>
+            <p className="num text-xl">{quote?.mid == null ? "—" : fmtDigits(quote.mid, inst.digits)}</p>
+            <Quality quote={quote} />
+            <span className="text-xs text-muted">{quote?.session}</span>
+            <div className="ml-auto flex flex-wrap gap-1">
+              {INTERVALS.map((item) => (
+                <button key={item} type="button" onClick={() => setInterval(item)} className={item === interval ? "h-9 rounded-md bg-raised px-2 text-xs" : "h-9 rounded-md px-2 text-xs text-muted"}>
+                  {item}
+                </button>
+              ))}
+              {([1, 2, 4] as const).map((n) => (
+                <button key={n} type="button" onClick={() => setLayout(n)} className={layout === n ? "h-9 rounded-md bg-raised px-2 text-xs" : "h-9 rounded-md px-2 text-xs text-muted"}>
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-px bg-line" style={{ gridTemplateColumns: layout === 1 ? "1fr" : "1fr 1fr" }}>
+            {slots.slice(0, layout).map((slot, index) => (
+              <ChartSlot key={`${slot}-${index}`} symbol={slot} interval={interval} chartType={chartType} onChartType={setChartType} primary={index === 0} />
+            ))}
+          </div>
+          {candles.error && <p className="px-3 py-2 text-sm text-down">{candles.error}</p>}
+          {candles.data && <p className="px-3 py-2 text-xs text-faint">{candles.data.note}</p>}
+          {read && <p className="px-3 pb-3 text-xs text-muted">{ruleSummary(inst.display, read, candles.data?.candles ?? [])}</p>}
+        </section>
+        <Ticket symbol={symbol} quote={quote} mids={mids} book={book.data} signedIn={Boolean(user)} onDone={() => book.reload()} />
+      </div>
+    </AppShell>
+  );
+}
+
+function instOf(symbol: string) {
+  return getInstrument(symbol)?.digits ?? 2;
+}
+
+function ChartSlot({
+  symbol,
+  interval,
+  chartType,
+  onChartType,
+  primary,
+}: {
+  symbol: string;
+  interval: Interval;
+  chartType: ChartType;
+  onChartType: (next: ChartType) => void;
+  primary: boolean;
+}) {
+  const candles = usePoll(`slot:${symbol}:${interval}`, 30000, () => getCandles({ data: { symbol, interval } }));
+  return (
+    <div className={primary ? "chart-stage bg-bg" : "chart-stage-sm bg-bg"}>
+      {!primary && (
+        <Link to="/trade/$symbol" params={{ symbol }} className="block px-2 pt-1 text-xs text-muted">
+          {getInstrument(symbol)?.display ?? symbol}
+        </Link>
+      )}
+      {candles.data && (
+        <TerminalChart
+          symbol={symbol}
+          candles={candles.data.candles}
+          volumePublished={candles.data.volumePublished}
+          chartType={chartType}
+          onChartType={onChartType}
+          compact={!primary}
+        />
+      )}
+      {!candles.data && <p className="p-3 text-xs text-muted">{candles.error || "Loading candles…"}</p>}
+    </div>
+  );
+}
+
+function Ticket({
+  symbol,
+  quote,
+  mids,
+  book,
+  signedIn,
+  onDone,
+}: {
+  symbol: string;
+  quote?: { bid: number | null; ask: number | null; mid: number | null; spreadPips: number | null; quality: string; source: string; asOf: string | null; enabled?: boolean };
+  mids: Record<string, number>;
+  book: Awaited<ReturnType<typeof getDashboard>> | null;
+  signedIn: boolean;
+  onDone: () => void;
+}) {
+  const inst = getInstrument(symbol)!;
+  const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [orderType, setOrderType] = useState<"market" | "limit" | "stop">("market");
+  const [units, setUnits] = useState(inst.marginClass === "fx" ? "1000" : "1");
+  const [price, setPrice] = useState("");
+  const [stopLoss, setStopLoss] = useState("");
+  const [takeProfit, setTakeProfit] = useState("");
+  const [leverage, setLeverage] = useState(String(Math.min(inst.maxLeverage, book?.defaultLeverage || 30)));
+  const [confirm, setConfirm] = useState(false);
+  const [pending, setPending] = useState(false);
+  const qty = Number(units);
+  const ref = orderType === "market" ? (side === "buy" ? quote?.ask ?? quote?.mid : quote?.bid ?? quote?.mid) : Number(price);
+  const notion = ref && qty > 0 ? notionalUsd(inst, ref, qty, mids) : null;
+  const lev = Math.min(inst.maxLeverage, Math.max(1, Number(leverage) || 1));
+  const margin = notion != null ? notion / lev : null;
+  const pip = pipValueUsd(inst, mids, qty);
+  const stopDist = stopLoss && ref ? Math.abs(ref - Number(stopLoss)) / inst.pip : null;
+  const risk = stopDist && pip ? stopDist * (pip / qty) * qty : null;
+
+  async function submit() {
+    setPending(true);
     try {
       const result = await placeOrder({
         data: {
           symbol,
           side,
           orderType,
-          quantity: Number(qty),
-          price: orderType === "limit" ? Number(price) : undefined,
-          stopLoss: stop ? Number(stop) : undefined,
-          takeProfit: take ? Number(take) : undefined,
+          quantity: qty,
+          price: orderType === "market" ? undefined : Number(price),
+          stopLoss: stopLoss ? Number(stopLoss) : undefined,
+          takeProfit: takeProfit ? Number(takeProfit) : undefined,
+          leverage: lev,
+          confirmed: true,
         },
       });
-      toast.success(result.status === "filled" ? "Order filled with virtual funds" : "Limit order working");
-      setQty("");
-      account.reload();
+      toast.success(result.message);
+      setConfirm(false);
+      onDone();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Order rejected");
     } finally {
-      setSubmitting(false);
+      setPending(false);
     }
   }
 
-  async function onCancel(id: number) {
-    try {
-      await cancelOrder({ data: { id } });
-      toast.success("Order cancelled. Reserved funds released.");
-      account.reload();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not cancel");
-    }
-  }
+  const open = (book?.positions ?? []).filter((row) => row.symbol === symbol);
 
   return (
-    <AppShell>
-      <div className="rise space-y-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <label className="text-xs text-muted">
-              Market
-              <select
-                value={symbol}
-                className="ml-2 h-11 rounded-md border border-line bg-surface px-2"
-                onChange={(event) => {
-                  window.location.assign(`/trade/${event.target.value}`);
-                }}
-              >
-                {PAIRS.map((item) => (
-                  <option key={item.symbol} value={item.symbol}>
-                    {item.base}/{item.quote}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="num mt-2 text-3xl">{ticker ? fmtPx(ticker.price) : "—"}</p>
-            <p className={ticker && ticker.changePct >= 0 ? "num text-sm text-up" : "num text-sm text-down"}>
-              {ticker ? fmtPct(ticker.changePct) : ""}
-              <span className="ml-2 text-muted">
-                H {ticker ? fmtPx(ticker.high) : "—"} · L {ticker ? fmtPx(ticker.low) : "—"} · Vol {ticker ? fmt(ticker.volume, 0) : "—"}
-              </span>
-            </p>
-          </div>
-          <span className="rounded-md border border-line px-2 py-1 text-xs uppercase text-muted">{markets.data?.source ?? "…"}</span>
-        </div>
-        {ticker && !ticker.enabled && <p className="text-sm text-down">This market is halted. New orders are rejected.</p>}
-        <p className="text-xs text-faint">{candles.data?.note ?? markets.data?.note}</p>
-
-        <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_17rem_20rem]">
-          <section className="min-w-0 rounded-lg border border-line bg-surface">
-            <div className="flex gap-1 overflow-x-auto border-b border-line p-2">
-              {INTERVALS.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setInterval(item)}
-                  className={cn("h-9 rounded-md px-3 text-sm", interval === item ? "bg-raised text-fg" : "text-muted")}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-            <div className="h-96">
-              {candles.data ? <CandleChart candles={candles.data.candles} /> : <p className="p-4 text-sm text-muted">Loading chart…</p>}
-            </div>
-          </section>
-
-          <section className="rounded-lg border border-line bg-surface p-3">
-            <h2 className="text-sm font-semibold">Order book</h2>
-            <p className="text-xs text-faint">{book.data?.source === "simulated" ? "Simulated depth" : "Public depth"}</p>
-            <div className="mt-2 space-y-1 text-xs">
-              {[...(book.data?.asks ?? [])].reverse().map((level) => (
-                <div key={`a-${level.price}`} className="grid grid-cols-2">
-                  <span className="num text-down">{fmtPx(level.price)}</span>
-                  <span className="num text-right text-muted">{fmtQty(level.size)}</span>
-                </div>
-              ))}
-              <div className="border-y border-line py-1 text-center num">{ticker ? fmtPx(ticker.price) : "—"}</div>
-              {(book.data?.bids ?? []).map((level) => (
-                <div key={`b-${level.price}`} className="grid grid-cols-2">
-                  <span className="num text-up">{fmtPx(level.price)}</span>
-                  <span className="num text-right text-muted">{fmtQty(level.size)}</span>
-                </div>
-              ))}
-            </div>
-            <h3 className="mt-4 text-sm font-semibold">Recent trades</h3>
-            <ul className="mt-2 space-y-1 text-xs">
-              {(tape.data?.trades ?? []).slice(0, 10).map((trade, index) => (
-                <li key={`${trade.time}-${index}`} className="grid grid-cols-2">
-                  <span className={trade.side === "buy" ? "num text-up" : "num text-down"}>{fmtPx(trade.price)}</span>
-                  <span className="num text-right text-muted">{fmtQty(trade.quantity)}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="rounded-lg border border-line bg-surface p-3">
-            <div className="grid grid-cols-2 gap-1 rounded-md bg-bg p-1">
-              {(["buy", "sell"] as const).map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  onClick={() => setSide(item)}
-                  className={cn(
-                    "h-10 rounded-md text-sm font-semibold capitalize",
-                    side === item && item === "buy" && "bg-up text-bg",
-                    side === item && item === "sell" && "bg-down text-bg",
-                    side !== item && "text-muted",
-                  )}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-            <div className="mt-3 flex gap-2 text-sm">
-              {(["market", "limit"] as const).map((item) => (
-                <button key={item} type="button" onClick={() => setOrderType(item)} className={orderType === item ? "text-fg" : "text-muted"}>
-                  {item === "market" ? "Market" : "Limit"}
-                </button>
-              ))}
-            </div>
-            {!user ? (
-              <p className="mt-4 text-sm text-muted">
-                Sign in to paper trade. <Link to="/login" className="text-gold">Sign in</Link>
-              </p>
-            ) : (
-              <form className="mt-3 space-y-3" onSubmit={submit}>
-                {orderType === "limit" && (
-                  <label className="block text-sm text-muted">
-                    Limit price
-                    <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" className="mt-1 h-11 w-full rounded-md border border-line bg-bg px-3 text-fg" />
-                  </label>
-                )}
-                <label className="block text-sm text-muted">
-                  Quantity ({pair.base})
-                  <input value={qty} onChange={(e) => setQty(e.target.value)} inputMode="decimal" className="mt-1 h-11 w-full rounded-md border border-line bg-bg px-3 text-fg" />
-                </label>
-                <div className="grid grid-cols-4 gap-1">
-                  {[0.25, 0.5, 0.75, 1].map((pct) => (
-                    <button key={pct} type="button" onClick={() => applyPercent(pct)} className="h-9 rounded-md border border-line text-xs text-muted">
-                      {pct * 100}%
-                    </button>
-                  ))}
-                </div>
-                {side === "buy" && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="text-xs text-muted">
-                      Stop-loss
-                      <input value={stop} onChange={(e) => setStop(e.target.value)} inputMode="decimal" className="mt-1 h-11 w-full rounded-md border border-line bg-bg px-2 text-sm text-fg" />
-                    </label>
-                    <label className="text-xs text-muted">
-                      Take-profit
-                      <input value={take} onChange={(e) => setTake(e.target.value)} inputMode="decimal" className="mt-1 h-11 w-full rounded-md border border-line bg-bg px-2 text-sm text-fg" />
-                    </label>
-                  </div>
-                )}
-                <p className="text-xs text-faint">
-                  Fee 0.10%. {side === "buy" ? `Free USDT ${fmt(usdt)}` : `Free ${pair.base} ${fmtQty(holding?.available ?? 0)}`}
-                  {estimate ? ` · Total ${fmt(estimate.total)} USDT` : ""}
-                </p>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className={cn("h-11 w-full rounded-md font-semibold text-bg disabled:opacity-60", side === "buy" ? "bg-up" : "bg-down")}
-                >
-                  {submitting ? "Sending…" : side === "buy" ? "Buy" : "Sell"} · paper
-                </button>
-              </form>
-            )}
-          </section>
-        </div>
-
-        <section className="rounded-lg border border-line bg-surface p-3">
-          <h2 className="text-sm font-semibold">Open orders</h2>
-          {!user && <p className="mt-2 text-sm text-muted">Sign in to see your working orders.</p>}
-          {user && (account.data?.openOrders.length ?? 0) === 0 && <p className="mt-2 text-sm text-muted">No working orders.</p>}
-          <ul className="mt-2 divide-y divide-line text-sm">
-            {account.data?.openOrders.map((order) => (
-              <li key={order.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span className={order.side === "buy" ? "text-up" : "text-down"}>{order.side.toUpperCase()}</span>
-                <span>{order.symbol}</span>
-                <span className="num">{fmtQty(order.quantity)} @ {order.price ? fmtPx(order.price) : "MKT"}</span>
-                <button type="button" className="h-9 rounded-md border border-line px-3 text-xs" onClick={() => void onCancel(order.id)}>
-                  Cancel
-                </button>
-              </li>
-            ))}
-          </ul>
-          {(account.data?.protections.length ?? 0) > 0 && (
-            <div className="mt-3 text-sm">
-              <h3 className="font-medium">Active protection</h3>
-              <ul className="mt-1 text-muted">
-                {account.data?.protections.map((guard) => (
-                  <li key={guard.id}>
-                    {guard.symbol} {fmtQty(guard.quantity)} · SL {guard.stopLoss ? fmtPx(guard.stopLoss) : "—"} · TP {guard.takeProfit ? fmtPx(guard.takeProfit) : "—"}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
+    <aside className="space-y-3 p-3">
+      <div className="rounded-lg border border-line bg-surface p-3 text-sm">
+        <div className="flex justify-between"><span className="text-muted">Bid</span><span className="num">{quote?.bid == null ? "—" : fmtDigits(quote.bid, inst.digits)}</span></div>
+        <div className="flex justify-between"><span className="text-muted">Ask</span><span className="num">{quote?.ask == null ? "—" : fmtDigits(quote.ask, inst.digits)}</span></div>
+        <div className="flex justify-between"><span className="text-muted">Spread</span><span className="num">{quote?.spreadPips == null ? "Not published" : `${quote.spreadPips.toFixed(1)} pips`}</span></div>
+        <p className="mt-2 text-xs text-faint">{quote?.source}. {quote?.asOf ? `As of ${quote.asOf.slice(11, 19)} UTC.` : ""} Market orders are not sent to a broker.</p>
       </div>
-    </AppShell>
+      {!signedIn && (
+        <p className="text-sm text-muted">
+          <Link to="/login" className="text-gold">Sign in</Link> to paper-trade this name. Charts stay available either way.
+        </p>
+      )}
+      {signedIn && (
+        <form
+          className="space-y-2 rounded-lg border border-line bg-surface p-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setConfirm(true);
+          }}
+        >
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={() => setSide("buy")} className={side === "buy" ? "h-11 rounded-md bg-up font-semibold text-bg" : "h-11 rounded-md border border-line"}>Buy</button>
+            <button type="button" onClick={() => setSide("sell")} className={side === "sell" ? "h-11 rounded-md bg-down font-semibold text-bg" : "h-11 rounded-md border border-line"}>Sell</button>
+          </div>
+          <div className="grid grid-cols-3 gap-1 text-xs">
+            {(["market", "limit", "stop"] as const).map((kind) => (
+              <button key={kind} type="button" onClick={() => setOrderType(kind)} className={orderType === kind ? "h-9 rounded-md bg-raised capitalize" : "h-9 rounded-md text-muted capitalize"}>
+                {kind}
+              </button>
+            ))}
+          </div>
+          <label className="block text-xs text-muted">Units ({inst.lot.toLocaleString("en-US")} = 1 standard lot)
+            <input value={units} onChange={(e) => setUnits(e.target.value)} className="mt-1 h-11 w-full rounded-md border border-line bg-bg px-3 text-sm" inputMode="decimal" />
+          </label>
+          {orderType !== "market" && (
+            <label className="block text-xs text-muted">{orderType === "limit" ? "Limit price" : "Stop price"}
+              <input value={price} onChange={(e) => setPrice(e.target.value)} className="mt-1 h-11 w-full rounded-md border border-line bg-bg px-3 text-sm" inputMode="decimal" />
+            </label>
+          )}
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block text-xs text-muted">Stop-loss
+              <input value={stopLoss} onChange={(e) => setStopLoss(e.target.value)} className="mt-1 h-11 w-full rounded-md border border-line bg-bg px-3 text-sm" inputMode="decimal" />
+            </label>
+            <label className="block text-xs text-muted">Take-profit
+              <input value={takeProfit} onChange={(e) => setTakeProfit(e.target.value)} className="mt-1 h-11 w-full rounded-md border border-line bg-bg px-3 text-sm" inputMode="decimal" />
+            </label>
+          </div>
+          <label className="block text-xs text-muted">Leverage (max {inst.maxLeverage})
+            <input value={leverage} onChange={(e) => setLeverage(e.target.value)} className="mt-1 h-11 w-full rounded-md border border-line bg-bg px-3 text-sm" inputMode="numeric" />
+          </label>
+          <p className="text-xs text-muted">
+            Notional {notion == null ? "—" : `${fmt(notion)} USD`} · Margin {margin == null ? "—" : `${fmt(margin)} USD`}
+            {risk != null ? ` · Risk to stop ${fmt(risk)} USD` : ""}
+            {pip != null ? ` · Pip value ${fmt(pip, 2)} USD` : ""}
+          </p>
+          <p className="text-xs text-faint">Free margin {book ? `${fmt(book.freeMargin)} USD` : "—"}. Virtual funds only.</p>
+          <button type="submit" disabled={quote?.quality === "unavailable" || quote?.enabled === false} className="h-11 w-full rounded-md bg-gold font-semibold text-bg disabled:opacity-50">
+            Review paper {side}
+          </button>
+        </form>
+      )}
+      {confirm && (
+        <div className="rounded-lg border border-gold/50 bg-surface p-3 text-sm">
+          <p>Confirm a paper {side} {orderType} of {units} units of {inst.display}. No real money moves and no broker receives this order.</p>
+          <div className="mt-2 flex gap-2">
+            <button type="button" disabled={pending} onClick={() => void submit()} className="h-11 flex-1 rounded-md bg-gold font-semibold text-bg">{pending ? "Sending…" : "Confirm"}</button>
+            <button type="button" onClick={() => setConfirm(false)} className="h-11 flex-1 rounded-md border border-line">Cancel</button>
+          </div>
+        </div>
+      )}
+      <div>
+        <h2 className="text-sm font-semibold">Open on this name</h2>
+        <ul className="mt-1 space-y-2 text-sm">
+          {open.map((row) => (
+            <li key={row.id} className="rounded-md border border-line p-2">
+              <div className="flex justify-between"><span className="capitalize">{row.side}</span><span className={row.pnl != null && row.pnl >= 0 ? "num text-up" : "num text-down"}>{row.pnl == null ? "—" : fmt(row.pnl)}</span></div>
+              <p className="num text-xs text-muted">{row.quantity} @ {fmtDigits(row.entry, inst.digits)} → {row.mark == null ? "—" : fmtDigits(row.mark, inst.digits)}</p>
+              <button type="button" className="mt-1 h-9 text-xs text-gold" onClick={() => void closePosition({ data: { id: row.id } }).then(onDone).catch((err) => toast.error(err instanceof Error ? err.message : "Close failed"))}>
+                Close at published price
+              </button>
+            </li>
+          ))}
+          {open.length === 0 && <li className="text-xs text-faint">No open paper position.</li>}
+        </ul>
+      </div>
+    </aside>
   );
 }

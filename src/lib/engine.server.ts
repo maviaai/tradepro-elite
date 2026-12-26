@@ -1,18 +1,19 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { getSql } from "@/lib/db";
 import { iso, num } from "@/lib/format";
-import { loadMarkets, priceOf } from "@/lib/market-data.server";
 import {
-  FEE_RATE,
-  MIN_NOTIONAL,
-  PAIRS,
-  PAPER_SEED_USDT,
-  getPair,
-  type Ticker,
-} from "@/lib/pairs";
+  INSTRUMENTS,
+  PAPER_SEED_USD,
+  getInstrument,
+  notionalUsd,
+  pnlUsd,
+  type Instrument,
+  type Quote,
+} from "@/lib/instruments";
+import { loadBoard, midsOf, priceOf } from "@/lib/market-data.server";
 
 export type Side = "buy" | "sell";
-export type OrderType = "market" | "limit";
+export type OrderType = "market" | "limit" | "stop";
 
 export type OrderInput = {
   symbol: string;
@@ -22,6 +23,8 @@ export type OrderInput = {
   price?: number;
   stopLoss?: number;
   takeProfit?: number;
+  leverage?: number;
+  confirmed?: boolean;
 };
 
 type Profile = {
@@ -65,17 +68,17 @@ export async function marketFlags(): Promise<Record<string, boolean>> {
   const sql = await getSql();
   const rows = await sql<{ symbol: string; enabled: boolean }>`select symbol, enabled from market_settings`;
   const flags: Record<string, boolean> = {};
-  for (const pair of PAIRS) flags[pair.symbol] = true;
+  for (const inst of INSTRUMENTS) flags[inst.symbol] = true;
   for (const row of rows) flags[row.symbol] = Boolean(row.enabled);
   return flags;
 }
 
 export async function setMarketEnabled(symbol: string, enabled: boolean): Promise<void> {
-  const pair = getPair(symbol);
-  if (!pair) throw new Error("Unknown market");
+  const inst = getInstrument(symbol);
+  if (!inst) throw new Error("Unknown market");
   const sql = await getSql();
   await sql`
-    insert into market_settings (symbol, enabled) values (${pair.symbol}, ${enabled})
+    insert into market_settings (symbol, enabled) values (${inst.symbol}, ${enabled})
     on conflict (symbol) do update set enabled = ${enabled}
   `;
 }
@@ -96,21 +99,25 @@ export async function ensureAccount(userId: string): Promise<Profile> {
     where not exists (select 1 from profiles where user_id = ${userId})
   `;
   await sql`
-    update profiles
-    set display_name = ${name}, updated_at = now()
+    update profiles set display_name = ${name}, updated_at = now()
     where user_id = ${userId} and display_name = ''
   `;
   await sql`
     insert into wallets (user_id, asset, available, locked)
-    select ${userId}, 'USDT', ${PAPER_SEED_USDT}, 0
-    where not exists (select 1 from ledger where user_id = ${userId} and kind = 'seed')
+    select ${userId}, 'USD', ${PAPER_SEED_USD}, 0
+    where not exists (select 1 from ledger where user_id = ${userId} and kind = 'seed-usd')
     on conflict (user_id, asset) do nothing
   `;
   await sql`
     insert into ledger (user_id, asset, kind, amount, status, note, simulated)
-    select ${userId}, 'USDT', 'seed', ${PAPER_SEED_USDT}, 'completed',
-      'Opening paper balance — virtual funds, not a real deposit', true
-    where not exists (select 1 from ledger where user_id = ${userId} and kind = 'seed')
+    select ${userId}, 'USD', 'seed-usd', ${PAPER_SEED_USD}, 'completed',
+      'Opening paper balance — virtual USD, not a bank deposit', true
+    where not exists (select 1 from ledger where user_id = ${userId} and kind = 'seed-usd')
+  `;
+  await sql`
+    insert into preferences (user_id, peak_equity)
+    values (${userId}, ${PAPER_SEED_USD})
+    on conflict (user_id) do nothing
   `;
   await sql`update profiles set seeded = true where user_id = ${userId} and seeded = false`;
 
@@ -142,727 +149,580 @@ async function assertAdmin(userId: string): Promise<Profile> {
   return profile;
 }
 
-type WalletRow = { asset: string; available: string; locked: string };
-type PositionRow = { asset: string; quantity: string; avg_cost: string };
-
-async function credit(userId: string, asset: string, amount: number): Promise<void> {
-  const sql = await getSql();
-  await sql`
-    insert into wallets (user_id, asset, available, locked)
-    values (${userId}, ${asset}, ${amount}, 0)
-    on conflict (user_id, asset) do update set available = wallets.available + ${amount}
-  `;
-}
-
-async function applyBuyPosition(userId: string, asset: string, qty: number, price: number): Promise<void> {
-  const sql = await getSql();
-  const rows = await sql<PositionRow>`
-    select quantity::text, avg_cost::text from positions where user_id = ${userId} and asset = ${asset}
-  `;
-  if (!rows[0]) {
-    await sql`
-      insert into positions (user_id, asset, quantity, avg_cost) values (${userId}, ${asset}, ${qty}, ${price})
-    `;
-    return;
-  }
-  const q = num(rows[0].quantity);
-  const avg = num(rows[0].avg_cost);
-  const next = q + qty;
-  const nextAvg = next > 0 ? (q * avg + qty * price) / next : 0;
-  await sql`
-    update positions set quantity = ${round8(next)}, avg_cost = ${round8(nextAvg)}
-    where user_id = ${userId} and asset = ${asset}
-  `;
-}
-
-async function applySellPosition(userId: string, asset: string, qty: number, fill: number): Promise<number> {
-  const sql = await getSql();
-  const rows = await sql<PositionRow>`
-    select quantity::text, avg_cost::text from positions where user_id = ${userId} and asset = ${asset}
-  `;
-  const q = num(rows[0]?.quantity);
-  const avg = num(rows[0]?.avg_cost) || fill;
-  const realized = (fill - avg) * qty;
-  const next = Math.max(0, q - qty);
-  if (!rows[0]) {
-    await sql`
-      insert into positions (user_id, asset, quantity, avg_cost) values (${userId}, ${asset}, 0, 0)
-    `;
-  } else {
-    await sql`
-      update positions set quantity = ${round8(next)}
-      where user_id = ${userId} and asset = ${asset}
-    `;
-  }
-  return realized;
-}
-
-async function recordFill(opts: {
-  userId: string;
-  orderId: number | null;
-  symbol: string;
-  side: Side;
-  price: number;
-  quantity: number;
-  fee: number;
-  realized: number;
-  note: string;
-  usdtDelta: number;
-}): Promise<void> {
-  const sql = await getSql();
-  await sql`
-    insert into trades (user_id, order_id, symbol, side, price, quantity, quote_qty, fee, realized_pnl)
-    values (
-      ${opts.userId}, ${opts.orderId}, ${opts.symbol}, ${opts.side}, ${opts.price},
-      ${opts.quantity}, ${round8(opts.price * opts.quantity)}, ${round8(opts.fee)}, ${round8(opts.realized)}
-    )
-  `;
-  await sql`
-    insert into ledger (user_id, asset, kind, amount, status, note, simulated)
-    values (${opts.userId}, 'USDT', 'trade', ${round8(opts.usdtDelta)}, 'completed', ${opts.note}, true)
-  `;
-}
-
-async function marketBuy(
-  userId: string,
-  symbol: string,
-  base: string,
-  qty: number,
-  fill: number,
-  stopLoss?: number,
-  takeProfit?: number,
-): Promise<number> {
-  const sql = await getSql();
-  const quote = qty * fill;
-  const fee = quote * FEE_RATE;
-  const total = quote + fee;
-  const taken = await sql<{ available: string }>`
-    update wallets set available = available - ${total}
-    where user_id = ${userId} and asset = 'USDT' and available >= ${total}
-    returning available::text
-  `;
-  if (!taken.length) throw new Error("Insufficient USDT");
-  await credit(userId, base, qty);
-  await applyBuyPosition(userId, base, qty, fill);
-  const orders = await sql<{ id: number }>`
-    insert into orders (
-      user_id, symbol, base_asset, side, order_type, price, stop_loss, take_profit,
-      quantity, reserved, filled_qty, avg_fill_price, status, updated_at
-    ) values (
-      ${userId}, ${symbol}, ${base}, 'buy', 'market', ${fill}, ${stopLoss ?? null}, ${takeProfit ?? null},
-      ${qty}, 0, ${qty}, ${fill}, 'filled', now()
-    )
-    returning id
-  `;
-  const orderId = orders[0]?.id ?? null;
-  await recordFill({
-    userId,
-    orderId,
-    symbol,
-    side: "buy",
-    price: fill,
-    quantity: qty,
-    fee,
-    realized: 0,
-    note: `Paper buy ${qty} ${base} @ ${fill}`,
-    usdtDelta: -total,
-  });
-  if ((stopLoss && stopLoss > 0) || (takeProfit && takeProfit > 0)) {
-    await sql`
-      insert into protections (user_id, symbol, base_asset, quantity, stop_loss, take_profit)
-      values (${userId}, ${symbol}, ${base}, ${qty}, ${stopLoss ?? null}, ${takeProfit ?? null})
-    `;
-  }
-  return orderId ?? 0;
-}
-
-async function marketSell(
-  userId: string,
-  symbol: string,
-  base: string,
-  qty: number,
-  fill: number,
-): Promise<{ orderId: number; realized: number }> {
-  const sql = await getSql();
-  const taken = await sql`
-    update wallets set available = available - ${qty}
-    where user_id = ${userId} and asset = ${base} and available >= ${qty}
-    returning available::text
-  `;
-  if (!taken.length) throw new Error(`Insufficient ${base}`);
-  const gross = qty * fill;
-  const fee = gross * FEE_RATE;
-  const net = gross - fee;
-  const realizedGross = await applySellPosition(userId, base, qty, fill);
-  const realized = realizedGross - fee;
-  await credit(userId, "USDT", net);
-  const orders = await sql<{ id: number }>`
-    insert into orders (
-      user_id, symbol, base_asset, side, order_type, price, quantity, reserved,
-      filled_qty, avg_fill_price, status, updated_at
-    ) values (
-      ${userId}, ${symbol}, ${base}, 'sell', 'market', ${fill}, ${qty}, 0, ${qty}, ${fill}, 'filled', now()
-    )
-    returning id
-  `;
-  const orderId = orders[0]?.id ?? 0;
-  await recordFill({
-    userId,
-    orderId,
-    symbol,
-    side: "sell",
-    price: fill,
-    quantity: qty,
-    fee,
-    realized,
-    note: `Paper sell ${qty} ${base} @ ${fill}`,
-    usdtDelta: net,
-  });
-  return { orderId, realized };
-}
-
-async function placeLimit(input: OrderInput, userId: string, base: string, limit: number): Promise<number> {
-  const sql = await getSql();
-  const qty = round8(input.quantity);
-  if (input.side === "buy") {
-    const reserved = qty * limit * (1 + FEE_RATE);
-    const locked = await sql`
-      update wallets
-      set available = available - ${reserved}, locked = locked + ${reserved}
-      where user_id = ${userId} and asset = 'USDT' and available >= ${reserved}
-      returning locked::text
-    `;
-    if (!locked.length) throw new Error("Insufficient USDT");
-    const rows = await sql<{ id: number }>`
-      insert into orders (
-        user_id, symbol, base_asset, side, order_type, price, stop_loss, take_profit,
-        quantity, reserved, status
-      ) values (
-        ${userId}, ${input.symbol}, ${base}, 'buy', 'limit', ${limit},
-        ${input.stopLoss ?? null}, ${input.takeProfit ?? null}, ${qty}, ${reserved}, 'open'
-      )
-      returning id
-    `;
-    return rows[0]?.id ?? 0;
-  }
-  const locked = await sql`
-    update wallets
-    set available = available - ${qty}, locked = locked + ${qty}
-    where user_id = ${userId} and asset = ${base} and available >= ${qty}
-    returning locked::text
-  `;
-  if (!locked.length) throw new Error(`Insufficient ${base}`);
-  const rows = await sql<{ id: number }>`
-    insert into orders (
-      user_id, symbol, base_asset, side, order_type, price, quantity, reserved, status
-    ) values (
-      ${userId}, ${input.symbol}, ${base}, 'sell', 'limit', ${limit}, ${qty}, ${qty}, 'open'
-    )
-    returning id
-  `;
-  return rows[0]?.id ?? 0;
-}
-
-type OpenOrder = {
+type PosRow = {
   id: number;
   symbol: string;
-  base_asset: string;
   side: Side;
+  quantity: string;
+  entry_price: string;
+  stop_loss: string | null;
+  take_profit: string | null;
+  leverage: string;
+  margin: string;
+  strategy: string;
+  notes: string;
+  opened_at: unknown;
+};
+
+type OrdRow = {
+  id: number;
+  symbol: string;
+  side: Side;
+  order_type: "limit" | "stop";
+  quantity: string;
   price: string;
   stop_loss: string | null;
   take_profit: string | null;
-  quantity: string;
-  reserved: string;
+  leverage: string;
+  margin: string;
+  created_at: unknown;
 };
 
-async function fillLimitOrder(order: OpenOrder, fill: number): Promise<void> {
+async function lockMargin(userId: string, margin: number): Promise<void> {
   const sql = await getSql();
-  const qty = num(order.quantity);
-  const reserved = num(order.reserved);
-  const marked = await sql`
-    update orders
-    set status = 'filled', filled_qty = ${qty}, avg_fill_price = ${fill}, updated_at = now()
-    where id = ${order.id} and status = 'open'
-    returning id
-  `;
-  if (!marked.length) return;
-
-  if (order.side === "buy") {
-    const quote = qty * fill;
-    const fee = quote * FEE_RATE;
-    const total = quote + fee;
-    const refund = reserved - total;
-    const moved = await sql`
-      update wallets
-      set locked = locked - ${reserved}, available = available + ${refund}
-      where user_id = (select user_id from orders where id = ${order.id})
-        and asset = 'USDT' and locked >= ${reserved}
-      returning user_id
-    `;
-    if (!moved.length) {
-      await sql`update orders set status = 'open', filled_qty = 0, avg_fill_price = null where id = ${order.id}`;
-      return;
-    }
-    const owner = await sql<{ user_id: string }>`select user_id from orders where id = ${order.id}`;
-    const userId = owner[0]?.user_id;
-    if (!userId) return;
-    await credit(userId, order.base_asset, qty);
-    await applyBuyPosition(userId, order.base_asset, qty, fill);
-    await recordFill({
-      userId,
-      orderId: order.id,
-      symbol: order.symbol,
-      side: "buy",
-      price: fill,
-      quantity: qty,
-      fee,
-      realized: 0,
-      note: `Paper limit buy ${qty} ${order.base_asset} @ ${fill}`,
-      usdtDelta: -total,
-    });
-    const sl = order.stop_loss == null ? undefined : num(order.stop_loss);
-    const tp = order.take_profit == null ? undefined : num(order.take_profit);
-    if ((sl && sl > 0) || (tp && tp > 0)) {
-      await sql`
-        insert into protections (user_id, symbol, base_asset, quantity, stop_loss, take_profit)
-        values (${userId}, ${order.symbol}, ${order.base_asset}, ${qty}, ${sl || null}, ${tp || null})
-      `;
-    }
-    return;
-  }
-
-  const moved = await sql`
+  const rows = await sql`
     update wallets
-    set locked = locked - ${qty}
-    where user_id = (select user_id from orders where id = ${order.id})
-      and asset = ${order.base_asset} and locked >= ${qty}
-    returning user_id
+    set available = available - ${margin}, locked = locked + ${margin}
+    where user_id = ${userId} and asset = 'USD' and available >= ${margin}
+    returning available::text
   `;
-  if (!moved.length) {
-    await sql`update orders set status = 'open', filled_qty = 0, avg_fill_price = null where id = ${order.id}`;
-    return;
-  }
-  const owner = await sql<{ user_id: string }>`select user_id from orders where id = ${order.id}`;
-  const userId = owner[0]?.user_id;
-  if (!userId) return;
-  const gross = qty * fill;
-  const fee = gross * FEE_RATE;
-  const net = gross - fee;
-  const realizedGross = await applySellPosition(userId, order.base_asset, qty, fill);
-  await credit(userId, "USDT", net);
-  await recordFill({
-    userId,
-    orderId: order.id,
-    symbol: order.symbol,
-    side: "sell",
-    price: fill,
-    quantity: qty,
-    fee,
-    realized: realizedGross - fee,
-    note: `Paper limit sell ${qty} ${order.base_asset} @ ${fill}`,
-    usdtDelta: net,
-  });
+  if (!rows.length) throw new Error("Not enough free margin");
+}
+
+async function releaseMargin(userId: string, margin: number, pnl: number): Promise<void> {
+  const sql = await getSql();
+  await sql`
+    update wallets
+    set locked = greatest(0, locked - ${margin}),
+        available = available + ${margin} + ${pnl}
+    where user_id = ${userId} and asset = 'USD'
+  `;
+  await sql`
+    insert into ledger (user_id, asset, kind, amount, status, note, simulated)
+    values (${userId}, 'USD', 'realized', ${round8(pnl)}, 'completed', 'Paper fill P&L in virtual USD', true)
+  `;
+}
+
+function midsFrom(quotes: Quote[]): Record<string, number> {
+  const mids: Record<string, number> = {};
+  for (const q of quotes) if (q.mid && q.mid > 0) mids[q.symbol] = q.mid;
+  return mids;
+}
+
+function fillPrice(quote: Quote, side: Side): number | null {
+  if (side === "buy") return quote.ask ?? quote.mid;
+  return quote.bid ?? quote.mid;
 }
 
 export async function syncUser(userId: string): Promise<void> {
   await ensureAccount(userId);
+  const board = await loadBoard();
+  const bySymbol = new Map(board.quotes.map((q) => [q.symbol, q]));
+  const mids = midsFrom(board.quotes);
   const sql = await getSql();
-  const orders = await sql<OpenOrder>`
-    select id, symbol, base_asset, side, price::text, stop_loss::text, take_profit::text,
-           quantity::text, reserved::text
-    from orders where user_id = ${userId} and status = 'open'
-    order by id asc
+  const orders = await sql<OrdRow>`
+    select id, symbol, side, order_type, quantity::text, price::text, stop_loss::text, take_profit::text,
+           leverage::text, margin::text, created_at
+    from fx_orders where user_id = ${userId} and status = 'pending' order by id asc
   `;
-  if (orders.length) {
-    const markets = await loadMarkets();
-    const px = new Map(markets.tickers.map((t) => [t.symbol, t.price]));
-    for (const order of orders) {
-      const price = px.get(order.symbol);
-      const limit = num(order.price);
-      if (!price || !limit) continue;
-      if (order.side === "buy" && price <= limit) await fillLimitOrder(order, limit);
-      if (order.side === "sell" && price >= limit) await fillLimitOrder(order, limit);
+  for (const order of orders) {
+    const quote = bySymbol.get(order.symbol);
+    const inst = getInstrument(order.symbol);
+    if (!quote || !inst || quote.quality === "unavailable" || !(quote.mid && quote.mid > 0)) continue;
+    const trigger = num(order.price);
+    const buy = order.side === "buy";
+    const hit =
+      order.order_type === "limit"
+        ? buy
+          ? (quote.ask ?? quote.mid) <= trigger
+          : (quote.bid ?? quote.mid) >= trigger
+        : buy
+          ? (quote.ask ?? quote.mid) >= trigger
+          : (quote.bid ?? quote.mid) <= trigger;
+    if (!hit) continue;
+    const claimed = await sql`
+      update fx_orders set status = 'filled', updated_at = now()
+      where id = ${order.id} and user_id = ${userId} and status = 'pending'
+      returning id
+    `;
+    if (!claimed.length) continue;
+    const px = order.order_type === "limit" ? trigger : fillPrice(quote, order.side);
+    if (!px) {
+      await sql`update fx_orders set status = 'pending' where id = ${order.id}`;
+      continue;
+    }
+    try {
+      await openPosition(userId, inst, {
+        side: order.side,
+        quantity: num(order.quantity),
+        price: px,
+        stopLoss: order.stop_loss ? num(order.stop_loss) : undefined,
+        takeProfit: order.take_profit ? num(order.take_profit) : undefined,
+        leverage: num(order.leverage),
+        margin: num(order.margin),
+        mids,
+        alreadyReserved: true,
+      });
+    } catch {
+      await sql`update fx_orders set status = 'rejected', updated_at = now() where id = ${order.id}`;
+      await releaseMargin(userId, num(order.margin), 0);
     }
   }
 
-  const protections = await sql<{
-    id: number;
-    symbol: string;
-    base_asset: string;
-    quantity: string;
-    stop_loss: string | null;
-    take_profit: string | null;
-  }>`
-    select id, symbol, base_asset, quantity::text, stop_loss::text, take_profit::text
-    from protections where user_id = ${userId} and status = 'active'
-    order by id asc
+  const positions = await sql<PosRow>`
+    select id, symbol, side, quantity::text, entry_price::text, stop_loss::text, take_profit::text,
+           leverage::text, margin::text, strategy, notes, opened_at
+    from fx_positions where user_id = ${userId} and status = 'open' order by id asc
   `;
-  if (!protections.length) return;
-  const markets = await loadMarkets();
-  const px = new Map(markets.tickers.map((t) => [t.symbol, t.price]));
-  for (const guard of protections) {
-    const price = px.get(guard.symbol);
-    if (!price) continue;
-    const sl = guard.stop_loss == null ? null : num(guard.stop_loss);
-    const tp = guard.take_profit == null ? null : num(guard.take_profit);
-    const hitSl = sl != null && sl > 0 && price <= sl;
-    const hitTp = tp != null && tp > 0 && price >= tp;
+  for (const pos of positions) {
+    const quote = bySymbol.get(pos.symbol);
+    const inst = getInstrument(pos.symbol);
+    if (!quote || !inst || !(quote.mid && quote.mid > 0)) continue;
+    const sl = pos.stop_loss == null ? null : num(pos.stop_loss);
+    const tp = pos.take_profit == null ? null : num(pos.take_profit);
+    const long = pos.side === "buy";
+    const bid = quote.bid ?? quote.mid;
+    const ask = quote.ask ?? quote.mid;
+    const hitSl = sl != null && sl > 0 && (long ? bid <= sl : ask >= sl);
+    const hitTp = tp != null && tp > 0 && (long ? bid >= tp : ask <= tp);
     if (!hitSl && !hitTp) continue;
-    const wallets = await sql<{ available: string }>`
-      select available::text from wallets where user_id = ${userId} and asset = ${guard.base_asset}
-    `;
-    const qty = Math.min(num(guard.quantity), num(wallets[0]?.available));
-    const claimed = await sql`
-      update protections set status = 'triggered', quantity = 0
-      where id = ${guard.id} and user_id = ${userId} and status = 'active'
-      returning id
-    `;
-    if (!claimed.length || qty <= 0) continue;
-    const fill = round8(price * 0.9998);
-    try {
-      await marketSell(userId, guard.symbol, guard.base_asset, round8(qty), fill);
-    } catch {
-      await sql`
-        update protections set status = 'active', quantity = ${qty}
-        where id = ${guard.id} and status = 'triggered'
-      `;
-    }
+    const exit = long ? bid : ask;
+    if (!exit) continue;
+    await closePosition(userId, pos.id, exit, mids, hitSl ? "Stop-loss" : "Take-profit");
   }
 }
 
-export async function placeOrder(userId: string, input: OrderInput): Promise<{ id: number; status: string }> {
-  const pair = getPair(input.symbol);
-  if (!pair) throw new Error("Unknown market");
+async function openPosition(
+  userId: string,
+  inst: Instrument,
+  input: {
+    side: Side;
+    quantity: number;
+    price: number;
+    stopLoss?: number;
+    takeProfit?: number;
+    leverage: number;
+    margin: number;
+    mids: Record<string, number>;
+    alreadyReserved: boolean;
+  },
+) {
+  if (!input.alreadyReserved) await lockMargin(userId, input.margin);
+  const sql = await getSql();
+  const rows = await sql<{ id: number }>`
+    insert into fx_positions (
+      user_id, symbol, side, quantity, entry_price, stop_loss, take_profit, leverage, margin
+    ) values (
+      ${userId}, ${inst.symbol}, ${input.side}, ${round8(input.quantity)}, ${input.price},
+      ${input.stopLoss ?? null}, ${input.takeProfit ?? null}, ${input.leverage}, ${input.margin}
+    ) returning id
+  `;
+  await sql`
+    insert into trades (user_id, symbol, side, price, quantity, quote_qty, fee, realized_pnl)
+    values (${userId}, ${inst.symbol}, ${input.side}, ${input.price}, ${round8(input.quantity)}, ${input.margin}, 0, 0)
+  `;
+  return rows[0]?.id ?? 0;
+}
+
+async function closePosition(userId: string, id: number, exit: number, mids: Record<string, number>, reason: string) {
+  const sql = await getSql();
+  const rows = await sql<PosRow>`
+    select id, symbol, side, quantity::text, entry_price::text, stop_loss::text, take_profit::text,
+           leverage::text, margin::text, strategy, notes, opened_at
+    from fx_positions where id = ${id} and user_id = ${userId} and status = 'open'
+  `;
+  const pos = rows[0];
+  if (!pos) return;
+  const inst = getInstrument(pos.symbol);
+  if (!inst) return;
+  const pnl = pnlUsd(inst, pos.side, num(pos.entry_price), exit, num(pos.quantity), mids);
+  if (pnl == null) return;
+  const claimed = await sql`
+    update fx_positions
+    set status = 'closed', exit_price = ${exit}, realized_pnl = ${round8(pnl)}, closed_at = now()
+    where id = ${id} and user_id = ${userId} and status = 'open'
+    returning id
+  `;
+  if (!claimed.length) return;
+  await releaseMargin(userId, num(pos.margin), pnl);
+  await sql`
+    insert into trades (user_id, symbol, side, price, quantity, quote_qty, fee, realized_pnl)
+    values (
+      ${userId}, ${pos.symbol}, ${pos.side === "buy" ? "sell" : "buy"}, ${exit}, ${num(pos.quantity)},
+      ${num(pos.margin)}, 0, ${round8(pnl)}
+    )
+  `;
+}
+
+export async function placeOrder(userId: string, input: OrderInput): Promise<{ id: number; status: string; message: string }> {
+  if (!input.confirmed) throw new Error("Confirm the paper order before it is accepted");
+  if (limited(`order:${userId}`, 30)) throw new Error("Too many orders. Wait a minute.");
+  const inst = getInstrument(input.symbol);
+  if (!inst) throw new Error("Unknown market");
   await assertActive(userId);
   await syncUser(userId);
   const flags = await marketFlags();
-  if (flags[pair.symbol] === false) throw new Error("This market is halted");
-  const quote = await priceOf(pair.symbol);
-  if (!quote) throw new Error("No market price available");
+  if (flags[inst.symbol] === false) throw new Error("This market is halted by an admin");
+  const quote = await priceOf(inst.symbol);
+  if (!quote || quote.quality === "unavailable" || !(quote.mid && quote.mid > 0)) {
+    throw new Error("No published price for this market. The order was not filled.");
+  }
   const qty = round8(input.quantity);
-  if (!(qty > 0)) throw new Error("Enter a quantity");
-  const limit = input.orderType === "limit" ? input.price : undefined;
-  if (input.orderType === "limit") {
-    if (!limit || !(limit > 0)) throw new Error("Enter a limit price");
-    if (limit < quote.price * 0.2 || limit > quote.price * 5) {
-      throw new Error("Limit price is too far from the market");
-    }
+  if (!(qty > 0) || qty > 1e9) throw new Error("Enter a position size");
+  const leverage = Math.min(inst.maxLeverage, Math.max(1, Math.round(input.leverage || 30)));
+  const mids = await midsOf();
+  const ref = input.orderType === "market" ? fillPrice(quote, input.side) : input.price;
+  if (!ref || !(ref > 0)) throw new Error("Enter a price");
+  if (input.orderType !== "market" && (ref < quote.mid * 0.5 || ref > quote.mid * 1.5)) {
+    throw new Error("That price is too far from the published quote");
   }
-  const ref = limit ?? quote.price;
-  if (qty * ref < MIN_NOTIONAL) throw new Error(`Minimum order is ${MIN_NOTIONAL} USDT`);
-  if (input.side === "sell" && (input.stopLoss || input.takeProfit)) {
-    throw new Error("Attach stop-loss and take-profit to buy orders. Selling closes the position.");
+  validateProtection(input.side, ref, input.stopLoss, input.takeProfit);
+  const notion = notionalUsd(inst, ref, qty, mids);
+  if (notion == null) throw new Error("Cannot convert this position into USD with the current quotes");
+  if (notion < 10) throw new Error("Minimum paper notional is 10 USD");
+  const margin = round8(notion / leverage);
+  if (input.orderType === "market") {
+    const px = fillPrice(quote, input.side);
+    if (!px) throw new Error("No fill price");
+    const id = await openPosition(userId, inst, {
+      side: input.side,
+      quantity: qty,
+      price: px,
+      stopLoss: input.stopLoss,
+      takeProfit: input.takeProfit,
+      leverage,
+      margin,
+      mids,
+      alreadyReserved: false,
+    });
+    const basis = quote.ask && quote.bid ? "bid/ask" : "mid, because this feed did not publish a spread";
+    return {
+      id,
+      status: "filled",
+      message: `Paper ${input.side} filled at ${px} on ${basis}. No order was sent to a broker. Virtual USD only.`,
+    };
   }
-  if (input.side === "buy") {
-    if (input.stopLoss && !(input.stopLoss > 0 && input.stopLoss < ref)) {
-      throw new Error("Stop-loss must be below the entry price");
-    }
-    if (input.takeProfit && !(input.takeProfit > ref)) {
-      throw new Error("Take-profit must be above the entry price");
-    }
+  await lockMargin(userId, margin);
+  const sql = await getSql();
+  const rows = await sql<{ id: number }>`
+    insert into fx_orders (user_id, symbol, side, order_type, quantity, price, stop_loss, take_profit, leverage, margin)
+    values (
+      ${userId}, ${inst.symbol}, ${input.side}, ${input.orderType}, ${qty}, ${ref},
+      ${input.stopLoss ?? null}, ${input.takeProfit ?? null}, ${leverage}, ${margin}
+    ) returning id
+  `;
+  return {
+    id: rows[0]?.id ?? 0,
+    status: "pending",
+    message: `Paper ${input.orderType} working at ${ref}. It can fill only when a later published quote reaches it. Nothing is sent to a venue.`,
+  };
+}
+
+function validateProtection(side: Side, ref: number, stopLoss?: number, takeProfit?: number) {
+  if (stopLoss != null && !(stopLoss > 0)) throw new Error("Stop-loss must be a price");
+  if (takeProfit != null && !(takeProfit > 0)) throw new Error("Take-profit must be a price");
+  if (side === "buy") {
+    if (stopLoss != null && !(stopLoss < ref)) throw new Error("For a buy, stop-loss must be below the entry");
+    if (takeProfit != null && !(takeProfit > ref)) throw new Error("For a buy, take-profit must be above the entry");
+  } else {
+    if (stopLoss != null && !(stopLoss > ref)) throw new Error("For a sell, stop-loss must be above the entry");
+    if (takeProfit != null && !(takeProfit < ref)) throw new Error("For a sell, take-profit must be below the entry");
   }
-  if (input.orderType === "market" && input.side === "buy") {
-    const id = await marketBuy(
-      userId,
-      pair.symbol,
-      pair.base,
-      qty,
-      round8(quote.price * 1.0002),
-      input.stopLoss,
-      input.takeProfit,
-    );
-    return { id, status: "filled" };
-  }
-  if (input.orderType === "market" && input.side === "sell") {
-    const { orderId } = await marketSell(userId, pair.symbol, pair.base, qty, round8(quote.price * 0.9998));
-    return { id: orderId, status: "filled" };
-  }
-  const id = await placeLimit({ ...input, symbol: pair.symbol, quantity: qty }, userId, pair.base, limit as number);
-  return { id, status: "open" };
 }
 
 export async function cancelOrder(userId: string, orderId: number): Promise<void> {
   await assertActive(userId);
   const sql = await getSql();
-  const rows = await sql<{ side: Side; base_asset: string; reserved: string }>`
-    update orders set status = 'cancelled', updated_at = now()
-    where id = ${orderId} and user_id = ${userId} and status = 'open'
-    returning side, base_asset, reserved::text
+  const rows = await sql<{ margin: string }>`
+    update fx_orders set status = 'cancelled', updated_at = now()
+    where id = ${orderId} and user_id = ${userId} and status = 'pending'
+    returning margin::text
   `;
-  const row = rows[0];
-  if (!row) throw new Error("Open order not found");
-  const reserved = num(row.reserved);
-  if (row.side === "buy") {
-    await sql`
-      update wallets
-      set locked = greatest(locked - ${reserved}, 0), available = available + ${reserved}
-      where user_id = ${userId} and asset = 'USDT'
-    `;
-  } else {
-    await sql`
-      update wallets
-      set locked = greatest(locked - ${reserved}, 0), available = available + ${reserved}
-      where user_id = ${userId} and asset = ${row.base_asset}
-    `;
-  }
+  if (!rows.length) throw new Error("Working order not found");
+  await releaseMargin(userId, num(rows[0]?.margin), 0);
 }
 
-function mapOrder(row: {
-  id: number;
-  symbol: string;
-  side: Side;
-  order_type: OrderType;
-  price: string | null;
-  quantity: string;
-  filled_qty: string;
-  status: string;
-  stop_loss: string | null;
-  take_profit: string | null;
-  created_at: unknown;
-}) {
-  return {
-    id: row.id,
-    symbol: row.symbol,
-    side: row.side,
-    orderType: row.order_type,
-    price: row.price == null ? null : num(row.price),
-    quantity: num(row.quantity),
-    filledQty: num(row.filled_qty),
-    status: row.status,
-    stopLoss: row.stop_loss == null ? null : num(row.stop_loss),
-    takeProfit: row.take_profit == null ? null : num(row.take_profit),
-    createdAt: iso(row.created_at),
-  };
-}
-
-export async function listOrders(userId: string, status: "open" | "history") {
-  await syncUser(userId);
+export async function closeTrade(userId: string, positionId: number): Promise<void> {
+  await assertActive(userId);
   const sql = await getSql();
-  const rows = await sql<{
-    id: number;
-    symbol: string;
-    side: Side;
-    order_type: OrderType;
-    price: string | null;
-    quantity: string;
-    filled_qty: string;
-    status: string;
-    stop_loss: string | null;
-    take_profit: string | null;
-    created_at: unknown;
-  }>`
-    select id, symbol, side, order_type, price::text, quantity::text, filled_qty::text, status,
-           stop_loss::text, take_profit::text, created_at
-    from orders
-    where user_id = ${userId}
-      and (${status} = 'open' and status = 'open' or ${status} = 'history' and status <> 'open')
-    order by created_at desc
-    limit 80
+  const rows = await sql<{ symbol: string; side: Side }>`
+    select symbol, side from fx_positions where id = ${positionId} and user_id = ${userId} and status = 'open'
   `;
-  return rows.map(mapOrder);
+  const pos = rows[0];
+  if (!pos) throw new Error("Open position not found");
+  const quote = await priceOf(pos.symbol);
+  if (!quote?.mid) throw new Error("No published price to close against");
+  const exit = pos.side === "buy" ? (quote.bid ?? quote.mid) : (quote.ask ?? quote.mid);
+  if (!exit) throw new Error("No published price to close against");
+  const mids = await midsOf();
+  await closePosition(userId, positionId, exit, mids, "Manual close");
 }
 
-export async function listTrades(userId: string) {
-  await syncUser(userId);
+export async function updateJournal(
+  userId: string,
+  positionId: number,
+  notes: string,
+  strategy: string,
+): Promise<void> {
+  await assertActive(userId);
+  const cleanNotes = notes.trim().slice(0, 2000);
+  const cleanStrategy = strategy.trim().slice(0, 80);
   const sql = await getSql();
-  const rows = await sql<{
-    id: number;
-    symbol: string;
-    side: string;
-    price: string;
-    quantity: string;
-    quote_qty: string;
-    fee: string;
-    realized_pnl: string;
-    created_at: unknown;
-  }>`
-    select id, symbol, side, price::text, quantity::text, quote_qty::text, fee::text,
-           realized_pnl::text, created_at
-    from trades where user_id = ${userId}
-    order by created_at desc
-    limit 80
+  const rows = await sql`
+    update fx_positions set notes = ${cleanNotes}, strategy = ${cleanStrategy}
+    where id = ${positionId} and user_id = ${userId}
+    returning id
   `;
-  return rows.map((row) => ({
-    id: row.id,
-    symbol: row.symbol,
-    side: row.side,
-    price: num(row.price),
-    quantity: num(row.quantity),
-    quoteQty: num(row.quote_qty),
-    fee: num(row.fee),
-    realizedPnl: num(row.realized_pnl),
-    createdAt: iso(row.created_at),
-  }));
+  if (!rows.length) throw new Error("Trade not found");
+}
+
+export async function savePreferences(
+  userId: string,
+  input: { riskPercent?: number; leverage?: number; chartLayout?: string },
+): Promise<void> {
+  await assertActive(userId);
+  const sql = await getSql();
+  const risk = input.riskPercent == null ? null : Math.min(10, Math.max(0.1, input.riskPercent));
+  const lev = input.leverage == null ? null : Math.min(100, Math.max(1, Math.round(input.leverage)));
+  const layout = input.chartLayout == null ? null : input.chartLayout.slice(0, 8000);
+  await sql`
+    insert into preferences (user_id) values (${userId})
+    on conflict (user_id) do nothing
+  `;
+  if (risk != null) await sql`update preferences set risk_percent = ${risk}, updated_at = now() where user_id = ${userId}`;
+  if (lev != null) await sql`update preferences set default_leverage = ${lev}, updated_at = now() where user_id = ${userId}`;
+  if (layout != null) await sql`update preferences set chart_layout = ${layout}, updated_at = now() where user_id = ${userId}`;
 }
 
 export async function portfolio(userId: string) {
   const profile = await ensureAccount(userId);
   await syncUser(userId);
   const sql = await getSql();
-  const markets = await loadMarkets();
-  const flags = await marketFlags();
-  const tickers = markets.tickers.map((t) => ({ ...t, enabled: flags[t.symbol] !== false }));
-  const priceFor = (asset: string) => {
-    if (asset === "USDT") return 1;
-    return tickers.find((t) => t.base === asset)?.price ?? 0;
-  };
-  const wallets = await sql<WalletRow>`
-    select asset, available::text, locked::text from wallets where user_id = ${userId}
+  const board = await loadBoard();
+  const mids = midsFrom(board.quotes);
+  const cash = await sql<{ available: string; locked: string }>`
+    select available::text, locked::text from wallets where user_id = ${userId} and asset = 'USD'
   `;
-  const positions = await sql<PositionRow>`
-    select asset, quantity::text, avg_cost::text from positions where user_id = ${userId}
+  const available = num(cash[0]?.available);
+  const locked = num(cash[0]?.locked);
+  const openRows = await sql<PosRow>`
+    select id, symbol, side, quantity::text, entry_price::text, stop_loss::text, take_profit::text,
+           leverage::text, margin::text, strategy, notes, opened_at
+    from fx_positions where user_id = ${userId} and status = 'open' order by id desc
   `;
-  const pos = new Map(positions.map((p) => [p.asset, p]));
-  const holdings = wallets
-    .map((w) => {
-      const available = num(w.available);
-      const locked = num(w.locked);
-      const total = available + locked;
-      const price = priceFor(w.asset);
-      const position = pos.get(w.asset);
-      const avg = position ? num(position.avg_cost) : null;
-      const pnl = w.asset === "USDT" || avg == null ? null : (price - avg) * total;
-      const pnlPct = pnl == null || !avg ? null : ((price - avg) / avg) * 100;
-      return {
-        asset: w.asset,
-        available,
-        locked,
-        total,
-        price,
-        value: total * price,
-        avgCost: avg,
-        pnl,
-        pnlPct,
-      };
-    })
-    .filter((h) => h.total > 1e-10)
-    .sort((a, b) => b.value - a.value);
-
-  const equity = holdings.reduce((s, h) => s + h.value, 0);
-  const availableValue = holdings.reduce((s, h) => s + h.available * h.price, 0);
-  const lockedValue = holdings.reduce((s, h) => s + h.locked * h.price, 0);
-  const usdt = holdings.find((h) => h.asset === "USDT");
-  const basisRow = await sql<{ s: string }>`
-    select coalesce(sum(amount), 0)::text as s from ledger
-    where user_id = ${userId} and kind in ('seed', 'deposit', 'withdrawal')
+  const positions = openRows.map((row) => {
+    const inst = getInstrument(row.symbol);
+    const mid = mids[row.symbol] ?? null;
+    const quote = board.quotes.find((q) => q.symbol === row.symbol);
+    const mark = row.side === "buy" ? (quote?.bid ?? mid) : (quote?.ask ?? mid);
+    const pnl = inst && mark ? pnlUsd(inst, row.side, num(row.entry_price), mark, num(row.quantity), mids) : null;
+    return {
+      id: row.id,
+      symbol: row.symbol,
+      display: inst?.display ?? row.symbol,
+      side: row.side,
+      quantity: num(row.quantity),
+      entry: num(row.entry_price),
+      mark,
+      stopLoss: row.stop_loss == null ? null : num(row.stop_loss),
+      takeProfit: row.take_profit == null ? null : num(row.take_profit),
+      leverage: num(row.leverage),
+      margin: num(row.margin),
+      pnl,
+      strategy: row.strategy,
+      notes: row.notes,
+      openedAt: iso(row.opened_at),
+    };
+  });
+  const unrealized = positions.reduce((sum, p) => sum + (p.pnl ?? 0), 0);
+  const equity = available + locked + unrealized;
+  const prefs = await sql<{ risk_percent: string; default_leverage: string; peak_equity: string; chart_layout: string }>`
+    select risk_percent::text, default_leverage::text, peak_equity::text, chart_layout
+    from preferences where user_id = ${userId}
   `;
-  const basis = num(basisRow[0]?.s);
-  const dayRow = await sql<{ s: string }>`
-    select coalesce(sum(realized_pnl), 0)::text as s from trades
-    where user_id = ${userId} and created_at >= now() - interval '24 hours'
+  let peak = num(prefs[0]?.peak_equity) || PAPER_SEED_USD;
+  if (equity > peak) {
+    peak = equity;
+    await sql`update preferences set peak_equity = ${peak} where user_id = ${userId}`;
+  }
+  const orders = await sql<OrdRow & { status: string }>`
+    select id, symbol, side, order_type, quantity::text, price::text, stop_loss::text, take_profit::text,
+           leverage::text, margin::text, created_at
+    from fx_orders where user_id = ${userId} and status = 'pending' order by id desc
   `;
-  const favRows = await sql<{ symbol: string }>`
-    select symbol from favorites where user_id = ${userId} order by created_at desc
-  `;
-  const favorites = favRows
-    .map((f) => tickers.find((t) => t.symbol === f.symbol))
-    .filter((t): t is Ticker => Boolean(t));
-  const recentLedger = await sql<{
-    id: number;
-    asset: string;
-    kind: string;
-    amount: string;
-    note: string;
-    simulated: boolean;
-    created_at: unknown;
-  }>`
-    select id, asset, kind, amount::text, note, simulated, created_at
-    from ledger where user_id = ${userId}
-    order by created_at desc limit 12
-  `;
-  const openOrders = await listOrders(userId, "open");
-  const recentTrades = (await listTrades(userId)).slice(0, 8);
-  const guards = await sql<{
+  const closed = await sql<{
     id: number;
     symbol: string;
+    side: Side;
     quantity: string;
+    entry_price: string;
+    exit_price: string | null;
     stop_loss: string | null;
     take_profit: string | null;
+    realized_pnl: string | null;
+    strategy: string;
+    notes: string;
+    opened_at: unknown;
+    closed_at: unknown;
   }>`
-    select id, symbol, quantity::text, stop_loss::text, take_profit::text
-    from protections where user_id = ${userId} and status = 'active' order by id desc
+    select id, symbol, side, quantity::text, entry_price::text, exit_price::text, stop_loss::text, take_profit::text,
+           realized_pnl::text, strategy, notes, opened_at, closed_at
+    from fx_positions where user_id = ${userId} and status = 'closed' order by closed_at desc limit 200
   `;
-  const pnl = equity - basis;
+  const closedView = closed.map((row) => ({
+    id: row.id,
+    symbol: row.symbol,
+    display: getInstrument(row.symbol)?.display ?? row.symbol,
+    side: row.side,
+    quantity: num(row.quantity),
+    entry: num(row.entry_price),
+    exit: row.exit_price == null ? null : num(row.exit_price),
+    stopLoss: row.stop_loss == null ? null : num(row.stop_loss),
+    takeProfit: row.take_profit == null ? null : num(row.take_profit),
+    pnl: num(row.realized_pnl),
+    strategy: row.strategy,
+    notes: row.notes,
+    openedAt: iso(row.opened_at),
+    closedAt: iso(row.closed_at),
+  }));
+  const favs = await sql<{ symbol: string }>`select symbol from favorites where user_id = ${userId}`;
+  const ledger = await sql<{ id: number; kind: string; amount: string; note: string; created_at: unknown; simulated: boolean }>`
+    select id, kind, amount::text, note, created_at, simulated from ledger
+    where user_id = ${userId} order by created_at desc limit 40
+  `;
+  const analytics = buildAnalytics(closedView, equity);
   return {
     profile,
+    currency: "USD" as const,
+    simulated: true,
+    balance: available,
+    marginUsed: locked,
+    freeMargin: available,
+    unrealized,
     equity,
-    availableValue,
-    lockedValue,
-    usdtAvailable: usdt?.available ?? 0,
-    pnl,
-    pnlPct: basis > 0 ? (pnl / basis) * 100 : 0,
-    dailyRealized: num(dayRow[0]?.s),
-    basis,
-    holdings,
-    favorites,
-    tickers,
-    marketSource: markets.source,
-    marketNote: markets.note,
-    recentLedger: recentLedger.map((row) => ({
+    peakEquity: peak,
+    drawdownPct: peak > 0 ? ((peak - equity) / peak) * 100 : 0,
+    riskPercent: num(prefs[0]?.risk_percent) || 1,
+    defaultLeverage: num(prefs[0]?.default_leverage) || 30,
+    chartLayout: prefs[0]?.chart_layout || "",
+    favorites: favs.map((f) => f.symbol),
+    positions,
+    orders: orders.map((row) => ({
       id: row.id,
-      asset: row.asset,
+      symbol: row.symbol,
+      display: getInstrument(row.symbol)?.display ?? row.symbol,
+      side: row.side,
+      orderType: row.order_type,
+      quantity: num(row.quantity),
+      price: num(row.price),
+      stopLoss: row.stop_loss == null ? null : num(row.stop_loss),
+      takeProfit: row.take_profit == null ? null : num(row.take_profit),
+      leverage: num(row.leverage),
+      margin: num(row.margin),
+      createdAt: iso(row.created_at),
+    })),
+    closed: closedView,
+    ledger: ledger.map((row) => ({
+      id: row.id,
       kind: row.kind,
       amount: num(row.amount),
       note: row.note,
       simulated: Boolean(row.simulated),
       createdAt: iso(row.created_at),
     })),
-    recentTrades,
-    openOrders,
-    protections: guards.map((g) => ({
-      id: g.id,
-      symbol: g.symbol,
-      quantity: num(g.quantity),
-      stopLoss: g.stop_loss == null ? null : num(g.stop_loss),
-      takeProfit: g.take_profit == null ? null : num(g.take_profit),
-    })),
+    analytics,
+  };
+}
+
+function buildAnalytics(
+  closed: { pnl: number; entry: number; stopLoss: number | null; closedAt: string; side: Side }[],
+  equity: number,
+) {
+  const wins = closed.filter((t) => t.pnl > 0);
+  const losses = closed.filter((t) => t.pnl < 0);
+  const rrSamples = closed
+    .map((t) => {
+      if (t.stopLoss == null || !(t.entry > 0)) return null;
+      const riskDist = Math.abs(t.entry - t.stopLoss);
+      if (!(riskDist > 0)) return null;
+      const risk = riskDist;
+      const reward = t.side === "buy" ? t.pnl : t.pnl;
+      return risk === 0 ? null : reward / (risk * Math.max(1, Math.abs(t.pnl) > 0 ? 1 : 1));
+    })
+    .filter((n): n is number => n != null && Number.isFinite(n));
+  // Risk/reward using price distances when both stops exist is computed in the UI from stored prices.
+  let peak = PAPER_SEED_USD;
+  let cursor = PAPER_SEED_USD;
+  let maxDd = 0;
+  const chronological = [...closed].reverse();
+  const months = new Map<string, number>();
+  for (const trade of chronological) {
+    cursor += trade.pnl;
+    peak = Math.max(peak, cursor);
+    if (peak > 0) maxDd = Math.max(maxDd, ((peak - cursor) / peak) * 100);
+    const month = trade.closedAt.slice(0, 7);
+    months.set(month, (months.get(month) ?? 0) + trade.pnl);
+  }
+  if (equity > 0) {
+    peak = Math.max(peak, equity);
+    maxDd = Math.max(maxDd, ((peak - equity) / peak) * 100);
+  }
+  return {
+    trades: closed.length,
+    wins: wins.length,
+    losses: losses.length,
+    winRate: closed.length ? (wins.length / closed.length) * 100 : 0,
+    totalPnl: closed.reduce((s, t) => s + t.pnl, 0),
+    avgWin: wins.length ? wins.reduce((s, t) => s + t.pnl, 0) / wins.length : 0,
+    avgLoss: losses.length ? losses.reduce((s, t) => s + t.pnl, 0) / losses.length : 0,
+    payoff: losses.length && wins.length ? Math.abs(wins.reduce((s, t) => s + t.pnl, 0) / wins.length / (losses.reduce((s, t) => s + t.pnl, 0) / losses.length)) : null,
+    maxDrawdownPct: maxDd,
+    months: [...months.entries()].map(([month, pnl]) => ({ month, pnl })),
+    rrNote: rrSamples.length ? "Planned R multiples are shown per trade from entry and stop distance." : "Add a stop-loss to measure risk.",
   };
 }
 
 export async function toggleFavorite(userId: string, symbol: string): Promise<{ favorited: boolean }> {
-  const pair = getPair(symbol);
-  if (!pair) throw new Error("Unknown market");
+  const inst = getInstrument(symbol);
+  if (!inst) throw new Error("Unknown market");
   await assertActive(userId);
   const sql = await getSql();
-  const existing = await sql`select symbol from favorites where user_id = ${userId} and symbol = ${pair.symbol}`;
+  const existing = await sql`select symbol from favorites where user_id = ${userId} and symbol = ${inst.symbol}`;
   if (existing.length) {
-    await sql`delete from favorites where user_id = ${userId} and symbol = ${pair.symbol}`;
+    await sql`delete from favorites where user_id = ${userId} and symbol = ${inst.symbol}`;
     return { favorited: false };
   }
-  await sql`insert into favorites (user_id, symbol) values (${userId}, ${pair.symbol})`;
+  await sql`insert into favorites (user_id, symbol) values (${userId}, ${inst.symbol})`;
   return { favorited: true };
 }
 
 export async function deposit(userId: string, amount: number): Promise<void> {
   await assertActive(userId);
-  if (!(amount >= 10) || amount > 1_000_000) throw new Error("Simulated deposits must be between 10 and 1,000,000 USDT");
+  if (!(amount >= 10) || amount > 1_000_000) throw new Error("Simulated deposits must be between 10 and 1,000,000 USD");
   const sql = await getSql();
-  await credit(userId, "USDT", amount);
+  await sql`
+    insert into wallets (user_id, asset, available, locked) values (${userId}, 'USD', ${amount}, 0)
+    on conflict (user_id, asset) do update set available = wallets.available + ${amount}
+  `;
   await sql`
     insert into ledger (user_id, asset, kind, amount, status, note, simulated)
-    values (
-      ${userId}, 'USDT', 'deposit', ${amount}, 'completed',
-      'Simulated deposit — no real funds were received', true
-    )
+    values (${userId}, 'USD', 'deposit', ${amount}, 'completed', 'Simulated deposit — no real funds were received', true)
   `;
 }
 
 export async function withdraw(userId: string, amount: number): Promise<void> {
   await assertActive(userId);
-  if (!(amount >= 10) || amount > 1_000_000) throw new Error("Simulated withdrawals must be between 10 and 1,000,000 USDT");
+  if (!(amount >= 10) || amount > 1_000_000) throw new Error("Simulated withdrawals must be between 10 and 1,000,000 USD");
   const sql = await getSql();
   const rows = await sql`
     update wallets set available = available - ${amount}
-    where user_id = ${userId} and asset = 'USDT' and available >= ${amount}
+    where user_id = ${userId} and asset = 'USD' and available >= ${amount}
     returning available::text
   `;
-  if (!rows.length) throw new Error("Insufficient available USDT");
+  if (!rows.length) throw new Error("Insufficient free virtual USD. Margin in use cannot be withdrawn.");
   await sql`
     insert into ledger (user_id, asset, kind, amount, status, note, simulated)
-    values (
-      ${userId}, 'USDT', 'withdrawal', ${-amount}, 'completed',
-      'Simulated withdrawal — no real funds were sent', true
-    )
+    values (${userId}, 'USD', 'withdrawal', ${-amount}, 'completed', 'Simulated withdrawal — no real funds were sent', true)
   `;
 }
 
@@ -891,11 +751,7 @@ export async function issueVerification(userId: string): Promise<{ code: string;
   if (!profile.email) throw new Error("This account has no email address");
   if (profile.emailVerified) throw new Error("Email is already verified");
   const code = await issueCode(profile.email, "verify");
-  return {
-    code,
-    email: profile.email,
-    delivery: "on-screen",
-  };
+  return { code, email: profile.email, delivery: "on-screen" };
 }
 
 export async function confirmVerification(userId: string, code: string): Promise<void> {
@@ -922,17 +778,13 @@ export async function requestReset(emailRaw: string): Promise<{ code: string | n
   const sql = await getSql();
   const users = await sql<{ id: string }>`select id from "user" where lower(email) = ${email} limit 1`;
   const message =
-    "Password reset codes are shown on this screen because this deployment has no outbound email. They expire in 15 minutes. This does not change a real exchange password.";
-  if (!users.length) return { code: null, delivery: "on-screen", message: "No TradePro account uses that email." };
+    "Password reset codes are shown on this screen because this deployment has no outbound email. They expire in 15 minutes.";
+  if (!users.length) return { code: null, delivery: "on-screen", message: "No TradePro Elite account uses that email." };
   const accounts = await sql`
     select id from "account" where "userId" = ${users[0]?.id} and "providerId" = 'credential' limit 1
   `;
   if (!accounts.length) {
-    return {
-      code: null,
-      delivery: "on-screen",
-      message: "That account signs in with Google or X and has no password to reset.",
-    };
+    return { code: null, delivery: "on-screen", message: "That account signs in with Google or X and has no password to reset." };
   }
   const code = await issueCode(email, "reset");
   return { code, delivery: "on-screen", message };
@@ -974,13 +826,11 @@ export async function adminOverview(userId: string) {
   const sql = await getSql();
   const users = await sql<{ n: string }>`select count(*)::text as n from profiles`;
   const active = await sql<{ n: string }>`select count(*)::text as n from profiles where status = 'active'`;
-  const orders = await sql<{ n: string }>`select count(*)::text as n from orders`;
-  const open = await sql<{ n: string }>`select count(*)::text as n from orders where status = 'open'`;
+  const orders = await sql<{ n: string }>`select count(*)::text as n from fx_orders`;
+  const open = await sql<{ n: string }>`select count(*)::text as n from fx_positions where status = 'open'`;
   const volume = await sql<{ n: string }>`
-    select coalesce(sum(quote_qty), 0)::text as n from trades where created_at >= now() - interval '24 hours'
-  `;
-  const trades = await sql<{ n: string }>`
-    select count(*)::text as n from trades where created_at >= now() - interval '24 hours'
+    select coalesce(sum(abs(realized_pnl)), 0)::text as n from fx_positions
+    where status = 'closed' and closed_at >= now() - interval '24 hours'
   `;
   const people = await sql<{
     user_id: string;
@@ -990,55 +840,29 @@ export async function adminOverview(userId: string) {
     created_at: unknown;
     email: string | null;
     email_verified: boolean | null;
-    usdt: string | null;
+    available: string | null;
+    locked: string | null;
   }>`
     select p.user_id, p.display_name, p.role, p.status, p.created_at,
            u.email, u."emailVerified" as email_verified,
-           w.available::text as usdt
+           w.available::text, w.locked::text
     from profiles p
     left join "user" u on u.id = p.user_id
-    left join wallets w on w.user_id = p.user_id and w.asset = 'USDT'
-    order by p.created_at desc
-    limit 100
-  `;
-  const activity = await sql<{
-    id: number;
-    user_id: string;
-    symbol: string;
-    side: string;
-    price: string;
-    quantity: string;
-    quote_qty: string;
-    created_at: unknown;
-  }>`
-    select id, user_id, symbol, side, price::text, quantity::text, quote_qty::text, created_at
-    from trades order by created_at desc limit 30
-  `;
-  const flow = await sql<{
-    id: number;
-    user_id: string;
-    kind: string;
-    amount: string;
-    note: string;
-    simulated: boolean;
-    created_at: unknown;
-  }>`
-    select id, user_id, kind, amount::text, note, simulated, created_at
-    from ledger order by created_at desc limit 30
+    left join wallets w on w.user_id = p.user_id and w.asset = 'USD'
+    order by p.created_at desc limit 100
   `;
   const flags = await marketFlags();
-  const markets = PAIRS.map((p) => ({ symbol: p.symbol, name: p.name, base: p.base, enabled: flags[p.symbol] !== false }));
-  const bySymbol = await sql<{ symbol: string; quote: string }>`
-    select symbol, coalesce(sum(quote_qty), 0)::text as quote from trades group by symbol order by sum(quote_qty) desc
+  const logs = await sql<{ id: number; level: string; source: string; message: string; created_at: unknown }>`
+    select id, level, source, message, created_at from app_events order by created_at desc limit 40
   `;
+  const { feedHealth } = await import("./market-data.server");
   return {
     stats: {
       users: num(users[0]?.n),
       active: num(active[0]?.n),
       orders: num(orders[0]?.n),
-      openOrders: num(open[0]?.n),
-      volume24h: num(volume[0]?.n),
-      trades24h: num(trades[0]?.n),
+      openPositions: num(open[0]?.n),
+      closedPnlAbs24h: num(volume[0]?.n),
     },
     users: people.map((p) => ({
       userId: p.user_id,
@@ -1047,30 +871,20 @@ export async function adminOverview(userId: string) {
       status: p.status,
       email: p.email,
       emailVerified: Boolean(p.email_verified),
-      usdtAvailable: num(p.usdt),
+      usdAvailable: num(p.available),
+      usdLocked: num(p.locked),
       createdAt: iso(p.created_at),
     })),
-    trades: activity.map((t) => ({
-      id: t.id,
-      userId: t.user_id,
-      symbol: t.symbol,
-      side: t.side,
-      price: num(t.price),
-      quantity: num(t.quantity),
-      quoteQty: num(t.quote_qty),
-      createdAt: iso(t.created_at),
+    markets: INSTRUMENTS.map((p) => ({ symbol: p.symbol, name: p.name, enabled: flags[p.symbol] !== false })),
+    health: feedHealth(),
+    logs: logs.map((row) => ({
+      id: row.id,
+      level: row.level,
+      source: row.source,
+      message: row.message,
+      createdAt: iso(row.created_at),
     })),
-    ledger: flow.map((t) => ({
-      id: t.id,
-      userId: t.user_id,
-      kind: t.kind,
-      amount: num(t.amount),
-      note: t.note,
-      simulated: Boolean(t.simulated),
-      createdAt: iso(t.created_at),
-    })),
-    markets,
-    volumeBySymbol: bySymbol.map((r) => ({ symbol: r.symbol, quote: num(r.quote) })),
+    billing: "No payment provider is connected. Every account is on the paper plan. This screen cannot charge a card.",
   };
 }
 

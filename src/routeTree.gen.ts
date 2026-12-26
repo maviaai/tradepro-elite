@@ -11,13 +11,19 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AnalysisRouteImport } from './routes/analysis'
+import { Route as CalendarRouteImport } from './routes/calendar'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ForgotRouteImport } from './routes/forgot'
+import { Route as JournalRouteImport } from './routes/journal'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MarketsRouteImport } from './routes/markets'
+import { Route as MetalsRouteImport } from './routes/metals'
+import { Route as NewsRouteImport } from './routes/news'
 import { Route as OrdersRouteImport } from './routes/orders'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RegisterRouteImport } from './routes/register'
+import { Route as RiskRouteImport } from './routes/risk'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as TradeSymbolRouteImport } from './routes/trade.$symbol'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -32,6 +38,16 @@ const AdminRoute = AdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AnalysisRoute = AnalysisRouteImport.update({
+  id: '/analysis',
+  path: '/analysis',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CalendarRoute = CalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -42,6 +58,11 @@ const ForgotRoute = ForgotRouteImport.update({
   path: '/forgot',
   getParentRoute: () => rootRouteImport,
 } as any)
+const JournalRoute = JournalRouteImport.update({
+  id: '/journal',
+  path: '/journal',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
@@ -50,6 +71,16 @@ const LoginRoute = LoginRouteImport.update({
 const MarketsRoute = MarketsRouteImport.update({
   id: '/markets',
   path: '/markets',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MetalsRoute = MetalsRouteImport.update({
+  id: '/metals',
+  path: '/metals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NewsRoute = NewsRouteImport.update({
+  id: '/news',
+  path: '/news',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OrdersRoute = OrdersRouteImport.update({
@@ -65,6 +96,11 @@ const ProfileRoute = ProfileRouteImport.update({
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RiskRoute = RiskRouteImport.update({
+  id: '/risk',
+  path: '/risk',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WalletRoute = WalletRouteImport.update({
@@ -86,13 +122,19 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/analysis': typeof AnalysisRoute
+  '/calendar': typeof CalendarRoute
   '/dashboard': typeof DashboardRoute
   '/forgot': typeof ForgotRoute
+  '/journal': typeof JournalRoute
   '/login': typeof LoginRoute
   '/markets': typeof MarketsRoute
+  '/metals': typeof MetalsRoute
+  '/news': typeof NewsRoute
   '/orders': typeof OrdersRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
+  '/risk': typeof RiskRoute
   '/wallet': typeof WalletRoute
   '/trade/$symbol': typeof TradeSymbolRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -100,13 +142,19 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/analysis': typeof AnalysisRoute
+  '/calendar': typeof CalendarRoute
   '/dashboard': typeof DashboardRoute
   '/forgot': typeof ForgotRoute
+  '/journal': typeof JournalRoute
   '/login': typeof LoginRoute
   '/markets': typeof MarketsRoute
+  '/metals': typeof MetalsRoute
+  '/news': typeof NewsRoute
   '/orders': typeof OrdersRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
+  '/risk': typeof RiskRoute
   '/wallet': typeof WalletRoute
   '/trade/$symbol': typeof TradeSymbolRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -115,13 +163,19 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/analysis': typeof AnalysisRoute
+  '/calendar': typeof CalendarRoute
   '/dashboard': typeof DashboardRoute
   '/forgot': typeof ForgotRoute
+  '/journal': typeof JournalRoute
   '/login': typeof LoginRoute
   '/markets': typeof MarketsRoute
+  '/metals': typeof MetalsRoute
+  '/news': typeof NewsRoute
   '/orders': typeof OrdersRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
+  '/risk': typeof RiskRoute
   '/wallet': typeof WalletRoute
   '/trade/$symbol': typeof TradeSymbolRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -131,13 +185,19 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/admin'
+    | '/analysis'
+    | '/calendar'
     | '/dashboard'
     | '/forgot'
+    | '/journal'
     | '/login'
     | '/markets'
+    | '/metals'
+    | '/news'
     | '/orders'
     | '/profile'
     | '/register'
+    | '/risk'
     | '/wallet'
     | '/trade/$symbol'
     | '/api/auth/$'
@@ -145,13 +205,19 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/admin'
+    | '/analysis'
+    | '/calendar'
     | '/dashboard'
     | '/forgot'
+    | '/journal'
     | '/login'
     | '/markets'
+    | '/metals'
+    | '/news'
     | '/orders'
     | '/profile'
     | '/register'
+    | '/risk'
     | '/wallet'
     | '/trade/$symbol'
     | '/api/auth/$'
@@ -159,13 +225,19 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/admin'
+    | '/analysis'
+    | '/calendar'
     | '/dashboard'
     | '/forgot'
+    | '/journal'
     | '/login'
     | '/markets'
+    | '/metals'
+    | '/news'
     | '/orders'
     | '/profile'
     | '/register'
+    | '/risk'
     | '/wallet'
     | '/trade/$symbol'
     | '/api/auth/$'
@@ -174,13 +246,19 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRoute
+  AnalysisRoute: typeof AnalysisRoute
+  CalendarRoute: typeof CalendarRoute
   DashboardRoute: typeof DashboardRoute
   ForgotRoute: typeof ForgotRoute
+  JournalRoute: typeof JournalRoute
   LoginRoute: typeof LoginRoute
   MarketsRoute: typeof MarketsRoute
+  MetalsRoute: typeof MetalsRoute
+  NewsRoute: typeof NewsRoute
   OrdersRoute: typeof OrdersRoute
   ProfileRoute: typeof ProfileRoute
   RegisterRoute: typeof RegisterRoute
+  RiskRoute: typeof RiskRoute
   WalletRoute: typeof WalletRoute
   TradeSymbolRoute: typeof TradeSymbolRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -202,6 +280,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/analysis': {
+      id: '/analysis'
+      path: '/analysis'
+      fullPath: '/analysis'
+      preLoaderRoute: typeof AnalysisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/calendar': {
+      id: '/calendar'
+      path: '/calendar'
+      fullPath: '/calendar'
+      preLoaderRoute: typeof CalendarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dashboard': {
       id: '/dashboard'
       path: '/dashboard'
@@ -216,6 +308,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ForgotRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/journal': {
+      id: '/journal'
+      path: '/journal'
+      fullPath: '/journal'
+      preLoaderRoute: typeof JournalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
@@ -228,6 +327,20 @@ declare module '@tanstack/react-router' {
       path: '/markets'
       fullPath: '/markets'
       preLoaderRoute: typeof MarketsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/metals': {
+      id: '/metals'
+      path: '/metals'
+      fullPath: '/metals'
+      preLoaderRoute: typeof MetalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/news': {
+      id: '/news'
+      path: '/news'
+      fullPath: '/news'
+      preLoaderRoute: typeof NewsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/orders': {
@@ -249,6 +362,13 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/risk': {
+      id: '/risk'
+      path: '/risk'
+      fullPath: '/risk'
+      preLoaderRoute: typeof RiskRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/wallet': {
@@ -278,13 +398,19 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRoute,
+  AnalysisRoute: AnalysisRoute,
+  CalendarRoute: CalendarRoute,
   DashboardRoute: DashboardRoute,
   ForgotRoute: ForgotRoute,
+  JournalRoute: JournalRoute,
   LoginRoute: LoginRoute,
   MarketsRoute: MarketsRoute,
+  MetalsRoute: MetalsRoute,
+  NewsRoute: NewsRoute,
   OrdersRoute: OrdersRoute,
   ProfileRoute: ProfileRoute,
   RegisterRoute: RegisterRoute,
+  RiskRoute: RiskRoute,
   WalletRoute: WalletRoute,
   TradeSymbolRoute: TradeSymbolRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

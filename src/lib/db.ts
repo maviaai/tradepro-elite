@@ -105,13 +105,54 @@ function createNeonSql(): Promise<Sql> {
   return globalRef.__pgSqlPromise__;
 }
 
+async function bundledPgliteAssets(): Promise<{
+  fsBundle?: Blob;
+  pgliteWasmModule?: WebAssembly.Module;
+  initdbWasmModule?: WebAssembly.Module;
+}> {
+  // Nitro copies the JS into `.vercel/output/.../_libs` and drops the sibling
+  // `pglite.data` / wasm files, so a relative import.meta.url lookup 404s in
+  // `vite preview`. Load the published package files from node_modules instead.
+  // Production with DATABASE_URL never calls this (Neon path).
+  const { existsSync } = await import("node:fs");
+  const { readFile } = await import("node:fs/promises");
+  const { createRequire } = await import("node:module");
+  const { dirname, join } = await import("node:path");
+  const dirs = new Set<string>([join(process.cwd(), "node_modules/@electric-sql/pglite/dist")]);
+  try {
+    const req = createRequire(import.meta.url);
+    dirs.add(dirname(req.resolve("@electric-sql/pglite")));
+  } catch {
+    /* bundled preview: cwd fallback above */
+  }
+  for (const dir of dirs) {
+    const dataPath = join(dir, "pglite.data");
+    const wasmPath = join(dir, "pglite.wasm");
+    const initPath = join(dir, "initdb.wasm");
+    if (!existsSync(dataPath) || !existsSync(wasmPath) || !existsSync(initPath)) continue;
+    const [data, wasm, initdb] = await Promise.all([
+      readFile(dataPath),
+      readFile(wasmPath),
+      readFile(initPath),
+    ]);
+    return {
+      fsBundle: new Blob([new Uint8Array(data)]),
+      pgliteWasmModule: await WebAssembly.compile(wasm),
+      initdbWasmModule: await WebAssembly.compile(initdb),
+    };
+  }
+  return {};
+}
+
 async function createPgliteSql(): Promise<Sql> {
   // Embedded Postgres, imported on demand so it never loads on the Neon path.
   // One in-memory instance per process, shared across HMR module instances, so
   // data survives source edits (it resets on dev-server restart).
   globalRef.__pgliteInstance__ ??= (async () => {
     const { PGlite } = await import("@electric-sql/pglite");
+    const assets = await bundledPgliteAssets();
     const pg = new PGlite({
+      ...assets,
       parsers: {
         [OID_INT8]: Number,
         [OID_DATE]: identity,
