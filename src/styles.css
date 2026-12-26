@@ -165,3 +165,53 @@ html[data-theme="light"] {
     transition: background-color 160ms ease, color 160ms ease;
   }
 }
+
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  background: #07080b;
+  color: #ece8e1;
+  text-align: center;
+  padding: 1.5rem;
+}
+
+.boot-mark {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  margin-inline: auto;
+  border-radius: 0.75rem;
+  background: #d4b483;
+  color: #07080b;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.boot-track {
+  width: min(16rem, 70vw);
+  height: 2px;
+  margin: 1.5rem auto 0;
+  overflow: hidden;
+  background: #181e26;
+}
+
+.boot-bar {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #d4b483;
+  animation: boot-bar 1.5s ease forwards;
+}
+
+@keyframes boot-bar {
+  to { width: 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-bar { animation: none; width: 100%; }
+}

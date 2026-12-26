@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { AuthFrame, Field, inputClass } from "@/components/auth-frame";
+import { AuthFrame, Field, PasswordField, inputClass } from "@/components/auth-frame";
 import { confirmPasswordReset, requestPasswordReset } from "@/lib/api";
 import { passwordError } from "@/lib/format";
 
@@ -11,6 +11,7 @@ function ForgotPage() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [issued, setIssued] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,7 +35,7 @@ function ForgotPage() {
 
   async function reset(event: FormEvent) {
     event.preventDefault();
-    const problem = passwordError(password);
+    const problem = passwordError(password) || (password !== confirm ? "Passwords do not match" : null);
     if (problem) {
       setError(problem);
       return;
@@ -45,6 +46,7 @@ function ForgotPage() {
       await confirmPasswordReset({ data: { email, code, password } });
       toast.success("Password updated. Sign in with the new one.");
       setPassword("");
+      setConfirm("");
       setIssued(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Reset failed");
@@ -76,9 +78,8 @@ function ForgotPage() {
         <Field label="8-digit code">
           <input className={inputClass} inputMode="numeric" value={code} onChange={(e) => setCode(e.target.value)} required />
         </Field>
-        <Field label="New password">
-          <input className={inputClass} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-        </Field>
+        <PasswordField label="New password" value={password} onChange={setPassword} autoComplete="new-password" />
+        <PasswordField label="Confirm password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
         {error && <p className="text-sm text-down">{error}</p>}
         <button type="submit" disabled={pending} className="h-11 w-full rounded-md bg-gold font-semibold text-bg disabled:opacity-60">
           Update password
@@ -86,6 +87,8 @@ function ForgotPage() {
       </form>
       <p className="mt-4 text-sm text-muted">
         <Link to="/login" className="text-fg">Back to sign in</Link>
+        {" · "}
+        <Link to="/welcome" className="text-fg">Welcome</Link>
       </p>
     </AuthFrame>
   );

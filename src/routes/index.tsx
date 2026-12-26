@@ -1,8 +1,10 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
 import { heatStyle } from "@/components/quote-bits";
 import { getBoard, getCalendar } from "@/lib/api";
 import { breadth, currencyStrength } from "@/lib/analysis";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { fmtPct, fmtPx } from "@/lib/format";
 import { CLASS_LABEL, fmtDigits, type Quote } from "@/lib/instruments";
 import { usePoll } from "@/lib/use-poll";
@@ -10,6 +12,8 @@ import { usePoll } from "@/lib/use-poll";
 export const Route = createFileRoute("/")({ component: Home });
 
 function Home() {
+  const { user, isPending } = useCurrentUserState();
+  const [gate, setGate] = useState<"pending" | "board" | "welcome">("pending");
   const board = usePoll("board", 20000, () => getBoard());
   const calendar = usePoll("cal", 10 * 60_000, () => getCalendar());
   const quotes = board.data?.quotes ?? [];
@@ -21,9 +25,25 @@ function Home() {
   const ranked = [...quotes].filter((q) => q.changePct != null).sort((a, b) => (b.changePct ?? 0) - (a.changePct ?? 0));
   const strength = currencyStrength(quotes);
   const mood = breadth(quotes);
+
+  useEffect(() => {
+    let entered = false;
+    try {
+      entered = sessionStorage.getItem("tpe-board") === "1";
+    } catch {
+      entered = false;
+    }
+    setGate(entered ? "board" : "welcome");
+  }, []);
+
   const events = (calendar.data?.events ?? [])
     .filter((event) => event.impact === "High")
     .slice(0, 4);
+
+  if (gate === "pending" || isPending) {
+    return <div className="grid min-h-screen place-items-center bg-bg text-sm text-muted">Opening the desk…</div>;
+  }
+  if (!user && gate === "welcome") return <Navigate to="/welcome" />;
 
   return (
     <AppShell>

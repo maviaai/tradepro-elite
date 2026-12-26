@@ -317,3 +317,219 @@ export const askAnalysis = createServerFn({ method: "POST" })
     if (!text) return { ok: false as const, rules, error: "The model returned an empty note." };
     return { ok: true as const, rules, text };
   });
+
+export const guardLogin = createServerFn({ method: "POST" })
+  .validator((raw: unknown) => ({ identifier: String((raw as { identifier?: string })?.identifier ?? "") }))
+  .handler(async ({ data }) => {
+    const { guardLogin: guard } = await import("./engine.server");
+    return guard(data.identifier);
+  });
+
+export const recordFailedLogin = createServerFn({ method: "POST" })
+  .validator((raw: unknown) => ({ email: String((raw as { email?: string })?.email ?? "") }))
+  .handler(async ({ data }) => {
+    const { recordLogin } = await import("./engine.server");
+    await recordLogin(data.email, false, null);
+    return { ok: true };
+  });
+
+export const recordSuccessfulLogin = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { ensureAccount, recordLogin } = await import("./engine.server");
+    const profile = await ensureAccount(context.userId);
+    await recordLogin(profile.email, true, context.userId);
+    return { totpEnabled: profile.totpEnabled, mfaFresh: profile.mfaFresh };
+  });
+
+export const completeIdentity = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = (raw ?? {}) as { name?: string; username?: string; phone?: string; country?: string; terms?: boolean; privacy?: boolean };
+    return {
+      name: String(body.name ?? ""),
+      username: String(body.username ?? ""),
+      phone: String(body.phone ?? ""),
+      country: String(body.country ?? ""),
+      terms: Boolean(body.terms) && Boolean(body.privacy),
+    };
+  })
+  .handler(async ({ context, data }) => {
+    const { completeIdentity: save } = await import("./engine.server");
+    await save(context.userId, data);
+    return { ok: true };
+  });
+
+export const updateIdentity = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = (raw ?? {}) as { name?: string; username?: string; phone?: string; country?: string; avatar?: string };
+    return {
+      name: String(body.name ?? ""),
+      username: String(body.username ?? ""),
+      phone: String(body.phone ?? ""),
+      country: String(body.country ?? ""),
+      avatar: String(body.avatar ?? ""),
+    };
+  })
+  .handler(async ({ context, data }) => {
+    const { updateIdentity: save } = await import("./engine.server");
+    await save(context.userId, data);
+    return { ok: true };
+  });
+
+export const requestEmailChange = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ email: String((raw as { email?: string })?.email ?? "") }))
+  .handler(async ({ context, data }) => {
+    const { requestEmailChange: issue } = await import("./engine.server");
+    return issue(context.userId, data.email);
+  });
+
+export const confirmEmailChange = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = (raw ?? {}) as { email?: string; code?: string };
+    const code = String(body.code ?? "").trim();
+    if (!/^\d{8}$/.test(code)) throw new Error("Enter the 8-digit code");
+    return { email: String(body.email ?? ""), code };
+  })
+  .handler(async ({ context, data }) => {
+    const { confirmEmailChange: confirm } = await import("./engine.server");
+    await confirm(context.userId, data.email, data.code);
+    return { ok: true };
+  });
+
+export const getInbox = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { listInbox } = await import("./engine.server");
+    return listInbox(context.userId);
+  });
+
+export const markInbox = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = (raw ?? {}) as { id?: number; all?: boolean };
+    return { id: Number(body.id ?? 0), all: Boolean(body.all) };
+  })
+  .handler(async ({ context, data }) => {
+    const { markNotification } = await import("./engine.server");
+    await markNotification(context.userId, data.id, data.all);
+    return { ok: true };
+  });
+
+export const getAccessGate = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { accessGate } = await import("./engine.server");
+    return accessGate(context.userId);
+  });
+
+export const beginTotp = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { beginTotp: begin } = await import("./engine.server");
+    return begin(context.userId);
+  });
+
+export const confirmTotpSetup = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ code: String((raw as { code?: string })?.code ?? "") }))
+  .handler(async ({ context, data }) => {
+    const { confirmTotp } = await import("./engine.server");
+    await confirmTotp(context.userId, data.code);
+    return { ok: true };
+  });
+
+export const verifyTotpCode = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ code: String((raw as { code?: string })?.code ?? "") }))
+  .handler(async ({ context, data }) => {
+    const { verifyTotp } = await import("./engine.server");
+    await verifyTotp(context.userId, data.code);
+    return { ok: true };
+  });
+
+export const disableTotpSetup = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ code: String((raw as { code?: string })?.code ?? "") }))
+  .handler(async ({ context, data }) => {
+    const { disableTotp } = await import("./engine.server");
+    await disableTotp(context.userId, data.code);
+    return { ok: true };
+  });
+
+export const getSessions = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { listSessions } = await import("./engine.server");
+    return listSessions(context.userId);
+  });
+
+export const revokeOwnSession = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ id: String((raw as { id?: string })?.id ?? "") }))
+  .handler(async ({ context, data }) => {
+    if (!data.id) throw new Error("Missing session");
+    const { revokeSession } = await import("./engine.server");
+    await revokeSession(context.userId, data.id);
+    return { ok: true };
+  });
+
+export const deleteAccount = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = (raw ?? {}) as { phrase?: string; code?: string };
+    return { phrase: String(body.phrase ?? ""), code: String(body.code ?? "") };
+  })
+  .handler(async ({ context, data }) => {
+    const { deleteOwnAccount } = await import("./engine.server");
+    await deleteOwnAccount(context.userId, data.phrase, data.code);
+    return { ok: true };
+  });
+
+export const adminPostAnnouncement = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = (raw ?? {}) as { title?: string; body?: string };
+    return { title: String(body.title ?? ""), body: String(body.body ?? "") };
+  })
+  .handler(async ({ context, data }) => {
+    const { postAnnouncement } = await import("./engine.server");
+    await postAnnouncement(context.userId, data.title, data.body);
+    return { ok: true };
+  });
+
+export const adminToggleAnnouncement = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = (raw ?? {}) as { id?: number; active?: boolean };
+    const id = Number(body.id);
+    if (!Number.isFinite(id)) throw new Error("Missing announcement");
+    return { id, active: Boolean(body.active) };
+  })
+  .handler(async ({ context, data }) => {
+    const { setAnnouncement } = await import("./engine.server");
+    await setAnnouncement(context.userId, data.id, data.active);
+    return { ok: true };
+  });
+
+export const adminClearTotp = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ userId: String((raw as { userId?: string })?.userId ?? "") }))
+  .handler(async ({ context, data }) => {
+    if (!data.userId) throw new Error("Missing user");
+    const { adminClearTotp: clear } = await import("./engine.server");
+    await clear(context.userId, data.userId);
+    return { ok: true };
+  });
+
+export const notePasswordChanged = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { notePasswordChanged: note } = await import("./engine.server");
+    await note(context.userId);
+    return { ok: true };
+  });
+

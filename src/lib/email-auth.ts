@@ -20,5 +20,11 @@ export async function emailAuth(path: "sign-in/email" | "sign-up/email", body: R
       /* ignore private mode */
     }
   }
+  try {
+    const { authClient } = await import("@/lib/auth/client");
+    await authClient.getSession();
+  } catch {
+    /* the cookie or bearer is still stored; the next load reads it */
+  }
   return data;
 }

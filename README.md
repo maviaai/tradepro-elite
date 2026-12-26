@@ -6,8 +6,9 @@ Paper trading desk for forex, gold, silver, indices, and a short list of commodi
 
 ## What you can do
 
-- Sign up and sign in with email and password, Google, or X
+- Sign up with name, username, email, optional phone, and country, or sign in with email, username, Google, or X
 - Reset a password with an on-screen code (no mail server is wired into this deployment)
+- Optional authenticator codes (TOTP). There is no SMS factor. An admin can clear a lost authenticator.
 - Start with **100,000 virtual USD**
 - Watch majors, minors, exotics (including USD/PKR), gold, silver, COMEX futures, indices, and a few commodities and crypto names
 - Open a dedicated forex board, a gold desk, and a silver desk
@@ -65,7 +66,9 @@ Copy `.env.example` if you point a deployment at your own Postgres. Never commit
 
 ## Database
 
-Schema lives in `migrations/`. `0001_auth.sql` is the auth provider schema. `0002_tradepro.sql` is the shared profile and ledger tables. `0003_elite.sql` is the forex paper book, preferences, and feed log. Applied files are not edited in place.
+Schema lives in `migrations/`. `0001_auth.sql` is the auth provider schema. `0002_tradepro.sql` is the shared profile and ledger tables. `0003_elite.sql` is the forex paper book, preferences, and feed log. `0004_identity.sql` adds username, phone, country, notices, sign-in audit, and announcements. Applied files are not edited in place.
+
+Opening the app shows a short TradePro Elite splash, then a welcome screen for a signed-out visitor. Returning visitors who choose the public board stay on the markets. After sign-in the account page greets that user. Verification and password-reset codes are shown on screen because this deployment has no outbound email credentials. Do not invent an SMTP password to make those codes look emailed.
 
 ## Security
 

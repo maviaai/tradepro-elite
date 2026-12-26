@@ -1,6 +1,8 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { getSql } from "@/lib/db";
 import { iso, num } from "@/lib/format";
+import { countryError, phoneError, usernameError } from "@/lib/identity";
+import { totpMatches, totpUri, randomBase32 } from "@/lib/totp.server";
 import {
   INSTRUMENTS,
   PAPER_SEED_USD,
@@ -30,10 +32,18 @@ export type OrderInput = {
 type Profile = {
   userId: string;
   displayName: string;
+  username: string;
+  phone: string;
+  country: string;
+  avatar: string;
   role: "user" | "admin";
   status: "active" | "suspended";
   email: string;
   emailVerified: boolean;
+  createdAt: string;
+  termsAccepted: boolean;
+  totpEnabled: boolean;
+  mfaFresh: boolean;
 };
 
 const attempts = new Map<string, { n: number; at: number }>();
@@ -121,18 +131,42 @@ export async function ensureAccount(userId: string): Promise<Profile> {
   `;
   await sql`update profiles set seeded = true where user_id = ${userId} and seeded = false`;
 
-  const rows = await sql<{ display_name: string; role: "user" | "admin"; status: "active" | "suspended" }>`
-    select display_name, role, status from profiles where user_id = ${userId}
+  const rows = await sql<{
+    display_name: string;
+    username: string | null;
+    phone: string;
+    country: string;
+    avatar: string;
+    role: "user" | "admin";
+    status: "active" | "suspended";
+    created_at: unknown;
+    terms_accepted_at: unknown;
+    totp_enabled: boolean;
+    mfa_until: unknown;
+  }>`
+    select display_name, username, phone, country, avatar, role, status, created_at,
+           terms_accepted_at, totp_enabled, mfa_until
+    from profiles where user_id = ${userId}
   `;
   const row = rows[0];
   if (!row) throw new Error("Could not open your paper account");
+  const totpEnabled = Boolean(row.totp_enabled);
+  const until = row.mfa_until ? new Date(iso(row.mfa_until)).getTime() : 0;
   return {
     userId,
     displayName: row.display_name || name,
+    username: row.username ?? "",
+    phone: row.phone ?? "",
+    country: row.country ?? "",
+    avatar: row.avatar ?? "",
     role: row.role,
     status: row.status,
     email,
     emailVerified,
+    createdAt: iso(row.created_at),
+    termsAccepted: Boolean(row.terms_accepted_at),
+    totpEnabled,
+    mfaFresh: !totpEnabled || until > Date.now(),
   };
 }
 
@@ -770,6 +804,7 @@ export async function confirmVerification(userId: string, code: string): Promise
   }
   await sql`update auth_codes set consumed_at = now() where id = ${row.id}`;
   await sql`update "user" set "emailVerified" = true, "updatedAt" = now() where id = ${userId}`;
+  await notify(userId, "security", "Email verified", "This address is marked verified for the paper desk.");
 }
 
 export async function requestReset(emailRaw: string): Promise<{ code: string | null; delivery: "on-screen"; message: string }> {
@@ -819,6 +854,7 @@ export async function resetPassword(emailRaw: string, code: string, nextPassword
   `;
   if (!updated.length) throw new Error("This account has no password");
   await sql`update auth_codes set consumed_at = now() where id = ${row.id}`;
+  await notify(userId, "security", "Password reset", "The password was reset with a recovery code.");
 }
 
 export async function adminOverview(userId: string) {
@@ -855,6 +891,19 @@ export async function adminOverview(userId: string) {
   const logs = await sql<{ id: number; level: string; source: string; message: string; created_at: unknown }>`
     select id, level, source, message, created_at from app_events order by created_at desc limit 40
   `;
+  const events = await sql<{
+    id: number;
+    user_id: string | null;
+    email: string;
+    success: boolean;
+    detail: string;
+    created_at: unknown;
+  }>`
+    select id, user_id, email, success, detail, created_at from login_activity order by created_at desc limit 40
+  `;
+  const notes = await sql<{ id: number; title: string; body: string; active: boolean; created_at: unknown }>`
+    select id, title, body, active, created_at from announcements order by created_at desc limit 20
+  `;
   const { feedHealth } = await import("./market-data.server");
   return {
     stats: {
@@ -882,6 +931,21 @@ export async function adminOverview(userId: string) {
       level: row.level,
       source: row.source,
       message: row.message,
+      createdAt: iso(row.created_at),
+    })),
+    signIns: events.map((row) => ({
+      id: row.id,
+      userId: row.user_id,
+      email: row.email,
+      success: Boolean(row.success),
+      detail: row.detail,
+      createdAt: iso(row.created_at),
+    })),
+    announcements: notes.map((row) => ({
+      id: row.id,
+      title: row.title,
+      body: row.body,
+      active: Boolean(row.active),
       createdAt: iso(row.created_at),
     })),
     billing: "No payment provider is connected. Every account is on the paper plan. This screen cannot charge a card.",
@@ -913,4 +977,364 @@ export async function setUserRole(actorId: string, targetId: string, role: "user
     update profiles set role = ${role}, updated_at = now() where user_id = ${targetId} returning user_id
   `;
   if (!rows.length) throw new Error("User not found");
+}
+
+async function notify(userId: string, kind: string, title: string, body: string): Promise<void> {
+  const sql = await getSql();
+  await sql`
+    insert into notifications (user_id, kind, title, body)
+    values (${userId}, ${kind}, ${title.slice(0, 120)}, ${body.slice(0, 500)})
+  `;
+}
+
+export async function guardLogin(identifier: string): Promise<{ email: string }> {
+  const id = identifier.trim();
+  if (id.length < 3 || id.length > 120) throw new Error("Enter your email or username");
+  if (limited(`guard:${id.toLowerCase()}`, 10)) throw new Error("Too many attempts. Wait a few minutes.");
+  const sql = await getSql();
+  const rows = id.includes("@")
+    ? await sql<{ id: string; email: string }>`
+        select id, email from "user" where lower(email) = ${id.toLowerCase()} limit 1
+      `
+    : await sql<{ id: string; email: string }>`
+        select u.id, u.email from profiles p
+        join "user" u on u.id = p.user_id
+        where lower(p.username) = ${id.toLowerCase()} limit 1
+      `;
+  const user = rows[0];
+  if (!user) {
+    await sql`
+      insert into login_activity (email, success, detail)
+      values (${id.toLowerCase().slice(0, 120)}, false, 'unknown account')
+    `;
+    throw new Error("Email or username and password do not match");
+  }
+  const fails = await sql<{ n: string }>`
+    select count(*)::text as n from login_activity
+    where lower(email) = ${user.email.toLowerCase()} and success = false
+      and created_at > now() - interval '15 minutes'
+  `;
+  if (num(fails[0]?.n) >= 8) {
+    throw new Error("This account is temporarily locked after repeated failures. Wait 15 minutes, or reset the password.");
+  }
+  return { email: user.email };
+}
+
+export async function recordLogin(emailRaw: string, success: boolean, userId?: string | null): Promise<void> {
+  const email = emailRaw.trim().toLowerCase();
+  if (!email || limited(`log:${email}:${success}`, 20)) return;
+  const sql = await getSql();
+  await sql`
+    insert into login_activity (user_id, email, success, detail)
+    values (${userId ?? null}, ${email}, ${success}, ${success ? "signed in" : "rejected password"})
+  `;
+  if (success && userId) {
+    await notify(userId, "security", "New sign-in", "A sign-in to this paper desk just succeeded.");
+  }
+}
+
+export async function completeIdentity(
+  userId: string,
+  input: { name: string; username: string; phone: string; country: string; terms: boolean },
+): Promise<void> {
+  const name = input.name.trim();
+  const username = input.username.trim().toLowerCase();
+  if (name.length < 2 || name.length > 60) throw new Error("Enter your full name");
+  const userProblem = usernameError(username);
+  if (userProblem) throw new Error(userProblem);
+  const phoneProblem = phoneError(input.phone);
+  if (phoneProblem) throw new Error(phoneProblem);
+  const countryProblem = countryError(input.country);
+  if (countryProblem) throw new Error(countryProblem);
+  if (!input.terms) throw new Error("Accept the terms and privacy notice to open an account");
+  await ensureAccount(userId);
+  const sql = await getSql();
+  const taken = await sql`
+    select user_id from profiles where lower(username) = ${username} and user_id <> ${userId} limit 1
+  `;
+  if (taken.length) throw new Error("That username is already taken");
+  await sql`
+    update profiles
+    set display_name = ${name}, username = ${username}, phone = ${input.phone.trim()}, country = ${input.country.trim()},
+        terms_accepted_at = coalesce(terms_accepted_at, now()), updated_at = now()
+    where user_id = ${userId}
+  `;
+  await sql`update "user" set name = ${name}, "updatedAt" = now() where id = ${userId}`;
+  const prior = await sql`select id from notifications where user_id = ${userId} and kind = 'welcome' limit 1`;
+  if (!prior.length) {
+    await notify(
+      userId,
+      "welcome",
+      "Welcome to TradePro Elite",
+      "Your paper account is open. Balances are virtual USD and no order leaves this desk.",
+    );
+  }
+}
+
+export async function updateIdentity(
+  userId: string,
+  input: { name: string; username: string; phone: string; country: string; avatar: string },
+): Promise<void> {
+  await assertActive(userId);
+  const name = input.name.trim();
+  const username = input.username.trim().toLowerCase();
+  if (name.length < 1 || name.length > 60) throw new Error("Name must be 1–60 characters");
+  const userProblem = usernameError(username);
+  if (userProblem) throw new Error(userProblem);
+  const phoneProblem = phoneError(input.phone);
+  if (phoneProblem) throw new Error(phoneProblem);
+  const country = input.country.trim();
+  if (country && countryError(country)) throw new Error("Choose a country");
+  const avatar = input.avatar.trim();
+  if (avatar && (!avatar.startsWith("data:image/") || avatar.length > 120_000)) {
+    throw new Error("Use an image under 80 KB");
+  }
+  const sql = await getSql();
+  const taken = await sql`
+    select user_id from profiles where lower(username) = ${username} and user_id <> ${userId} limit 1
+  `;
+  if (taken.length) throw new Error("That username is already taken");
+  await sql`
+    update profiles
+    set display_name = ${name}, username = ${username}, phone = ${input.phone.trim()},
+        country = ${country}, avatar = ${avatar}, updated_at = now()
+    where user_id = ${userId}
+  `;
+  await sql`update "user" set name = ${name}, image = ${avatar || null}, "updatedAt" = now() where id = ${userId}`;
+}
+
+export async function requestEmailChange(userId: string, nextEmailRaw: string): Promise<{ code: string; delivery: "on-screen" }> {
+  const profile = await assertActive(userId);
+  const nextEmail = nextEmailRaw.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) throw new Error("Enter a valid email");
+  if (nextEmail === profile.email.toLowerCase()) throw new Error("That is already your email");
+  if (limited(`email:${userId}`, 5)) throw new Error("Too many email changes. Wait a few minutes.");
+  const sql = await getSql();
+  const taken = await sql`select id from "user" where lower(email) = ${nextEmail} limit 1`;
+  if (taken.length) throw new Error("That email is already in use");
+  const code = String(randomInt(10000000, 99999999));
+  const hash = createHash("sha256").update(`email:${userId}:${nextEmail}:${code}`).digest("hex");
+  await sql`
+    insert into email_changes (user_id, new_email, code_hash, expires_at)
+    values (${userId}, ${nextEmail}, ${hash}, now() + interval '15 minutes')
+  `;
+  return { code, delivery: "on-screen" };
+}
+
+export async function confirmEmailChange(userId: string, nextEmailRaw: string, code: string): Promise<void> {
+  const nextEmail = nextEmailRaw.trim().toLowerCase();
+  if (limited(`try:email:${userId}`, 8)) throw new Error("Too many attempts");
+  const sql = await getSql();
+  const rows = await sql<{ id: number; code_hash: string }>`
+    select id, code_hash from email_changes
+    where user_id = ${userId} and new_email = ${nextEmail} and consumed_at is null and expires_at > now()
+    order by created_at desc limit 1
+  `;
+  const row = rows[0];
+  const hash = createHash("sha256").update(`email:${userId}:${nextEmail}:${code.trim()}`).digest("hex");
+  if (!row || !codesMatch(row.code_hash, hash)) throw new Error("That email code is invalid or expired");
+  const taken = await sql`select id from "user" where lower(email) = ${nextEmail} and id <> ${userId} limit 1`;
+  if (taken.length) throw new Error("That email is already in use");
+  await sql`update email_changes set consumed_at = now() where id = ${row.id}`;
+  await sql`update "user" set email = ${nextEmail}, "emailVerified" = false, "updatedAt" = now() where id = ${userId}`;
+  await notify(userId, "security", "Email updated", "Confirm the new address from Profile. The previous address no longer signs in.");
+}
+
+export async function listInbox(userId: string) {
+  await ensureAccount(userId);
+  const sql = await getSql();
+  const rows = await sql<{ id: number; kind: string; title: string; body: string; read_at: unknown; created_at: unknown }>`
+    select id, kind, title, body, read_at, created_at from notifications
+    where user_id = ${userId} order by created_at desc limit 50
+  `;
+  const notes = await sql<{ id: number; title: string; body: string; created_at: unknown }>`
+    select id, title, body, created_at from announcements where active = true order by created_at desc limit 10
+  `;
+  const activity = await sql<{ id: number; success: boolean; detail: string; created_at: unknown }>`
+    select id, success, detail, created_at from login_activity
+    where user_id = ${userId} order by created_at desc limit 12
+  `;
+  return {
+    items: rows.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      title: row.title,
+      body: row.body,
+      read: Boolean(row.read_at),
+      createdAt: iso(row.created_at),
+    })),
+    announcements: notes.map((row) => ({
+      id: row.id,
+      title: row.title,
+      body: row.body,
+      createdAt: iso(row.created_at),
+    })),
+    activity: activity.map((row) => ({
+      id: row.id,
+      success: Boolean(row.success),
+      detail: row.detail,
+      createdAt: iso(row.created_at),
+    })),
+  };
+}
+
+export async function markNotification(userId: string, id: number, all = false): Promise<void> {
+  await ensureAccount(userId);
+  const sql = await getSql();
+  if (all) {
+    await sql`update notifications set read_at = now() where user_id = ${userId} and read_at is null`;
+    return;
+  }
+  await sql`update notifications set read_at = now() where user_id = ${userId} and id = ${id}`;
+}
+
+export async function accessGate(userId: string) {
+  const profile = await ensureAccount(userId);
+  const sql = await getSql();
+  const unread = await sql<{ n: string }>`
+    select count(*)::text as n from notifications where user_id = ${userId} and read_at is null
+  `;
+  return {
+    totpEnabled: profile.totpEnabled,
+    mfaFresh: profile.mfaFresh,
+    unread: num(unread[0]?.n),
+    displayName: profile.displayName,
+    avatar: profile.avatar,
+    status: profile.status,
+  };
+}
+
+export async function beginTotp(userId: string): Promise<{ secret: string; uri: string }> {
+  const profile = await assertActive(userId);
+  if (profile.totpEnabled) throw new Error("An authenticator is already on this account");
+  const secret = randomBase32();
+  const sql = await getSql();
+  await sql`update profiles set totp_secret = ${secret}, totp_enabled = false, updated_at = now() where user_id = ${userId}`;
+  return { secret, uri: totpUri(secret, profile.email) };
+}
+
+export async function confirmTotp(userId: string, code: string): Promise<void> {
+  await assertActive(userId);
+  if (limited(`totp:${userId}`, 8)) throw new Error("Too many attempts");
+  const sql = await getSql();
+  const rows = await sql<{ totp_secret: string | null }>`select totp_secret from profiles where user_id = ${userId}`;
+  const secret = rows[0]?.totp_secret;
+  if (!secret || !totpMatches(secret, code)) throw new Error("That authenticator code does not match");
+  await sql`
+    update profiles set totp_enabled = true, mfa_until = now() + interval '12 hours', updated_at = now()
+    where user_id = ${userId}
+  `;
+  await notify(userId, "security", "Authenticator turned on", "Sign-in now asks for a 6-digit code from your authenticator app.");
+}
+
+export async function verifyTotp(userId: string, code: string): Promise<void> {
+  const profile = await assertActive(userId);
+  if (!profile.totpEnabled) return;
+  if (limited(`totp-login:${userId}`, 8)) throw new Error("Too many attempts");
+  const sql = await getSql();
+  const rows = await sql<{ totp_secret: string | null }>`select totp_secret from profiles where user_id = ${userId}`;
+  const secret = rows[0]?.totp_secret;
+  if (!secret || !totpMatches(secret, code)) throw new Error("That authenticator code does not match");
+  await sql`update profiles set mfa_until = now() + interval '12 hours' where user_id = ${userId}`;
+}
+
+export async function disableTotp(userId: string, code: string): Promise<void> {
+  const profile = await assertActive(userId);
+  if (!profile.totpEnabled) return;
+  const sql = await getSql();
+  const rows = await sql<{ totp_secret: string | null }>`select totp_secret from profiles where user_id = ${userId}`;
+  const secret = rows[0]?.totp_secret;
+  if (!secret || !totpMatches(secret, code)) throw new Error("Enter a current authenticator code to turn it off");
+  await sql`
+    update profiles set totp_enabled = false, totp_secret = null, mfa_until = null, updated_at = now()
+    where user_id = ${userId}
+  `;
+  await notify(userId, "security", "Authenticator turned off", "Sign-in no longer asks for a second code.");
+}
+
+export async function listSessions(userId: string) {
+  await ensureAccount(userId);
+  const sql = await getSql();
+  const rows = await sql<{ id: string; created_at: unknown; expires_at: unknown; agent: string | null; ip: string | null }>`
+    select id, "createdAt" as created_at, "expiresAt" as expires_at, "userAgent" as agent, "ipAddress" as ip
+    from "session" where "userId" = ${userId} order by "createdAt" desc limit 20
+  `;
+  return rows.map((row) => ({
+    id: row.id,
+    createdAt: iso(row.created_at),
+    expiresAt: iso(row.expires_at),
+    agent: (row.agent ?? "Unknown device").slice(0, 160),
+    ip: row.ip ? row.ip.replace(/(\d+)\.(\d+)\.\d+\.\d+/, "$1.$2.*.*") : "",
+  }));
+}
+
+export async function revokeSession(userId: string, sessionId: string): Promise<void> {
+  await ensureAccount(userId);
+  const sql = await getSql();
+  await sql`delete from "session" where id = ${sessionId} and "userId" = ${userId}`;
+}
+
+export async function deleteOwnAccount(userId: string, phrase: string, code: string): Promise<void> {
+  const profile = await ensureAccount(userId);
+  if (phrase.trim() !== "DELETE") throw new Error("Type DELETE to confirm");
+  const sql = await getSql();
+  if (profile.role === "admin") {
+    const admins = await sql<{ n: string }>`
+      select count(*)::text as n from profiles where role = 'admin' and status = 'active'
+    `;
+    if (num(admins[0]?.n) <= 1) throw new Error("Create another admin before deleting the last one");
+  }
+  if (profile.totpEnabled) {
+    const rows = await sql<{ totp_secret: string | null }>`select totp_secret from profiles where user_id = ${userId}`;
+    if (!rows[0]?.totp_secret || !totpMatches(rows[0].totp_secret, code)) {
+      throw new Error("Enter a current authenticator code");
+    }
+  }
+  await sql`delete from notifications where user_id = ${userId}`;
+  await sql`delete from email_changes where user_id = ${userId}`;
+  await sql`delete from login_activity where user_id = ${userId}`;
+  await sql`delete from favorites where user_id = ${userId}`;
+  await sql`delete from protections where user_id = ${userId}`;
+  await sql`delete from fx_orders where user_id = ${userId}`;
+  await sql`delete from fx_positions where user_id = ${userId}`;
+  await sql`delete from orders where user_id = ${userId}`;
+  await sql`delete from trades where user_id = ${userId}`;
+  await sql`delete from positions where user_id = ${userId}`;
+  await sql`delete from ledger where user_id = ${userId}`;
+  await sql`delete from wallets where user_id = ${userId}`;
+  await sql`delete from preferences where user_id = ${userId}`;
+  await sql`delete from profiles where user_id = ${userId}`;
+  await sql`delete from "user" where id = ${userId}`;
+}
+
+export async function postAnnouncement(actorId: string, title: string, body: string): Promise<void> {
+  await assertAdmin(actorId);
+  const cleanTitle = title.trim();
+  const cleanBody = body.trim();
+  if (cleanTitle.length < 3 || cleanTitle.length > 120) throw new Error("Give the announcement a short title");
+  if (cleanBody.length < 3 || cleanBody.length > 500) throw new Error("Write an announcement under 500 characters");
+  const sql = await getSql();
+  await sql`insert into announcements (title, body) values (${cleanTitle}, ${cleanBody})`;
+}
+
+export async function setAnnouncement(actorId: string, id: number, active: boolean): Promise<void> {
+  await assertAdmin(actorId);
+  const sql = await getSql();
+  const rows = await sql`update announcements set active = ${active} where id = ${id} returning id`;
+  if (!rows.length) throw new Error("Announcement not found");
+}
+
+export async function adminClearTotp(actorId: string, targetId: string): Promise<void> {
+  await assertAdmin(actorId);
+  const sql = await getSql();
+  const rows = await sql`
+    update profiles set totp_enabled = false, totp_secret = null, mfa_until = null, updated_at = now()
+    where user_id = ${targetId} returning user_id
+  `;
+  if (!rows.length) throw new Error("User not found");
+}
+
+export async function notePasswordChanged(userId: string): Promise<void> {
+  await ensureAccount(userId);
+  await notify(userId, "security", "Password changed", "The password on this account was updated.");
 }

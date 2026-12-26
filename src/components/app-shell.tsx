@@ -1,6 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { getDashboard } from "@/lib/api";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { toast } from "sonner";
+import { getAccessGate, getDashboard, verifyTotpCode } from "@/lib/api";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { cn } from "@/lib/cn";
@@ -42,6 +43,7 @@ const GROUPS = [
     items: [
       { to: "/orders", label: "Blotter" },
       { to: "/wallet", label: "Funds" },
+      { to: "/inbox", label: "Inbox" },
       { to: "/profile", label: "Profile" },
     ],
   },
@@ -62,6 +64,9 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
   const path = useRouterState({ select: (state) => state.location.pathname });
   const [equity, setEquity] = useState<number | null>(null);
   const [role, setRole] = useState<"user" | "admin" | null>(null);
+  const [unread, setUnread] = useState(0);
+  const [mfa, setMfa] = useState<boolean | null>(null);
+  const [code, setCode] = useState("");
   const [now, setNow] = useState(() => new Date());
   const [more, setMore] = useState(false);
 
@@ -86,6 +91,35 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
       cancel = true;
     };
   }, [user?.id, path]);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancel = false;
+    getAccessGate()
+      .then((gate) => {
+        if (cancel) return;
+        setUnread(gate.unread);
+        setMfa(gate.totpEnabled && !gate.mfaFresh);
+      })
+      .catch(() => {
+        if (!cancel) setMfa(false);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [user?.id, path]);
+
+  async function submitMfa(event: FormEvent) {
+    event.preventDefault();
+    try {
+      await verifyTotpCode({ data: { code } });
+      setCode("");
+      setMfa(false);
+      toast.success("Authenticator accepted");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "That code does not match");
+    }
+  }
 
   if (requireAuth && isPending) {
     return <div className="grid min-h-screen place-items-center bg-bg text-muted">Opening the desk…</div>;
@@ -147,11 +181,25 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
                 <span className="num">NY {zone("America/New_York", now)}</span>
                 {user && equity != null && <span className="num hidden text-fg sm:inline">{fmt(equity)} USD</span>}
                 <ThemeToggle />
+                <Link to="/inbox" className="rounded-md border border-line px-2 py-1 text-fg">
+                  Inbox{unread > 0 ? ` ${unread}` : ""}
+                </Link>
                 <UserButton />
               </div>
             </div>
           </header>
-          <main className="pb-20 lg:pb-6">{children}</main>
+          <main className="pb-20 lg:pb-6">
+            {requireAuth && mfa ? (
+              <form onSubmit={submitMfa} className="mx-auto mt-10 max-w-sm space-y-3 rounded-lg border border-line bg-surface p-4">
+                <h1 className="text-xl font-semibold">Authenticator</h1>
+                <p className="text-sm text-muted">This account asks for a 6-digit code from the authenticator app before the paper book opens. It is not an SMS code.</p>
+                <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" className="h-11 w-full rounded-md border border-line bg-bg px-3" placeholder="6-digit code" />
+                <button type="submit" className="h-11 w-full rounded-md bg-gold font-semibold text-bg">Continue</button>
+              </form>
+            ) : (
+              children
+            )}
+          </main>
         </div>
       </div>
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-bg lg:hidden">
@@ -181,6 +229,7 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
             ["/news", "News"],
             ["/risk", "Calculators"],
             ["/journal", "Journal"],
+            ["/inbox", "Inbox"],
             ["/dashboard", "Account"],
             ["/orders", "Blotter"],
             ["/wallet", "Funds"],

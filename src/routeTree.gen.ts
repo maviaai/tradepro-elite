@@ -17,7 +17,9 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ForexRouteImport } from './routes/forex'
 import { Route as ForgotRouteImport } from './routes/forgot'
 import { Route as GoldRouteImport } from './routes/gold'
+import { Route as InboxRouteImport } from './routes/inbox'
 import { Route as JournalRouteImport } from './routes/journal'
+import { Route as LegalRouteImport } from './routes/legal'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MarketsRouteImport } from './routes/markets'
 import { Route as MetalsRouteImport } from './routes/metals'
@@ -29,6 +31,7 @@ import { Route as RiskRouteImport } from './routes/risk'
 import { Route as SilverRouteImport } from './routes/silver'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WatchlistRouteImport } from './routes/watchlist'
+import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as TradeSymbolRouteImport } from './routes/trade.$symbol'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
@@ -72,9 +75,19 @@ const GoldRoute = GoldRouteImport.update({
   path: '/gold',
   getParentRoute: () => rootRouteImport,
 } as any)
+const InboxRoute = InboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const JournalRoute = JournalRouteImport.update({
   id: '/journal',
   path: '/journal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalRoute = LegalRouteImport.update({
+  id: '/legal',
+  path: '/legal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -132,6 +145,11 @@ const WatchlistRoute = WatchlistRouteImport.update({
   path: '/watchlist',
   getParentRoute: () => rootRouteImport,
 } as any)
+const WelcomeRoute = WelcomeRouteImport.update({
+  id: '/welcome',
+  path: '/welcome',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TradeSymbolRoute = TradeSymbolRouteImport.update({
   id: '/trade/$symbol',
   path: '/trade/$symbol',
@@ -152,7 +170,9 @@ export interface FileRoutesByFullPath {
   '/forex': typeof ForexRoute
   '/forgot': typeof ForgotRoute
   '/gold': typeof GoldRoute
+  '/inbox': typeof InboxRoute
   '/journal': typeof JournalRoute
+  '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/markets': typeof MarketsRoute
   '/metals': typeof MetalsRoute
@@ -164,6 +184,7 @@ export interface FileRoutesByFullPath {
   '/silver': typeof SilverRoute
   '/wallet': typeof WalletRoute
   '/watchlist': typeof WatchlistRoute
+  '/welcome': typeof WelcomeRoute
   '/trade/$symbol': typeof TradeSymbolRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -176,7 +197,9 @@ export interface FileRoutesByTo {
   '/forex': typeof ForexRoute
   '/forgot': typeof ForgotRoute
   '/gold': typeof GoldRoute
+  '/inbox': typeof InboxRoute
   '/journal': typeof JournalRoute
+  '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/markets': typeof MarketsRoute
   '/metals': typeof MetalsRoute
@@ -188,6 +211,7 @@ export interface FileRoutesByTo {
   '/silver': typeof SilverRoute
   '/wallet': typeof WalletRoute
   '/watchlist': typeof WatchlistRoute
+  '/welcome': typeof WelcomeRoute
   '/trade/$symbol': typeof TradeSymbolRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -201,7 +225,9 @@ export interface FileRoutesById {
   '/forex': typeof ForexRoute
   '/forgot': typeof ForgotRoute
   '/gold': typeof GoldRoute
+  '/inbox': typeof InboxRoute
   '/journal': typeof JournalRoute
+  '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/markets': typeof MarketsRoute
   '/metals': typeof MetalsRoute
@@ -213,6 +239,7 @@ export interface FileRoutesById {
   '/silver': typeof SilverRoute
   '/wallet': typeof WalletRoute
   '/watchlist': typeof WatchlistRoute
+  '/welcome': typeof WelcomeRoute
   '/trade/$symbol': typeof TradeSymbolRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
@@ -227,7 +254,9 @@ export interface FileRouteTypes {
     | '/forex'
     | '/forgot'
     | '/gold'
+    | '/inbox'
     | '/journal'
+    | '/legal'
     | '/login'
     | '/markets'
     | '/metals'
@@ -239,6 +268,7 @@ export interface FileRouteTypes {
     | '/silver'
     | '/wallet'
     | '/watchlist'
+    | '/welcome'
     | '/trade/$symbol'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
@@ -251,7 +281,9 @@ export interface FileRouteTypes {
     | '/forex'
     | '/forgot'
     | '/gold'
+    | '/inbox'
     | '/journal'
+    | '/legal'
     | '/login'
     | '/markets'
     | '/metals'
@@ -263,6 +295,7 @@ export interface FileRouteTypes {
     | '/silver'
     | '/wallet'
     | '/watchlist'
+    | '/welcome'
     | '/trade/$symbol'
     | '/api/auth/$'
   id:
@@ -275,7 +308,9 @@ export interface FileRouteTypes {
     | '/forex'
     | '/forgot'
     | '/gold'
+    | '/inbox'
     | '/journal'
+    | '/legal'
     | '/login'
     | '/markets'
     | '/metals'
@@ -287,6 +322,7 @@ export interface FileRouteTypes {
     | '/silver'
     | '/wallet'
     | '/watchlist'
+    | '/welcome'
     | '/trade/$symbol'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
@@ -300,7 +336,9 @@ export interface RootRouteChildren {
   ForexRoute: typeof ForexRoute
   ForgotRoute: typeof ForgotRoute
   GoldRoute: typeof GoldRoute
+  InboxRoute: typeof InboxRoute
   JournalRoute: typeof JournalRoute
+  LegalRoute: typeof LegalRoute
   LoginRoute: typeof LoginRoute
   MarketsRoute: typeof MarketsRoute
   MetalsRoute: typeof MetalsRoute
@@ -312,6 +350,7 @@ export interface RootRouteChildren {
   SilverRoute: typeof SilverRoute
   WalletRoute: typeof WalletRoute
   WatchlistRoute: typeof WatchlistRoute
+  WelcomeRoute: typeof WelcomeRoute
   TradeSymbolRoute: typeof TradeSymbolRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
@@ -374,11 +413,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GoldRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/inbox': {
+      id: '/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof InboxRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/journal': {
       id: '/journal'
       path: '/journal'
       fullPath: '/journal'
       preLoaderRoute: typeof JournalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal': {
+      id: '/legal'
+      path: '/legal'
+      fullPath: '/legal'
+      preLoaderRoute: typeof LegalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -458,6 +511,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WatchlistRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/welcome': {
+      id: '/welcome'
+      path: '/welcome'
+      fullPath: '/welcome'
+      preLoaderRoute: typeof WelcomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/trade/$symbol': {
       id: '/trade/$symbol'
       path: '/trade/$symbol'
@@ -484,7 +544,9 @@ const rootRouteChildren: RootRouteChildren = {
   ForexRoute: ForexRoute,
   ForgotRoute: ForgotRoute,
   GoldRoute: GoldRoute,
+  InboxRoute: InboxRoute,
   JournalRoute: JournalRoute,
+  LegalRoute: LegalRoute,
   LoginRoute: LoginRoute,
   MarketsRoute: MarketsRoute,
   MetalsRoute: MetalsRoute,
@@ -496,6 +558,7 @@ const rootRouteChildren: RootRouteChildren = {
   SilverRoute: SilverRoute,
   WalletRoute: WalletRoute,
   WatchlistRoute: WatchlistRoute,
+  WelcomeRoute: WelcomeRoute,
   TradeSymbolRoute: TradeSymbolRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }

@@ -27,12 +27,28 @@ function DashboardPage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="kicker">Paper account</p>
-            <h1 className="mt-1 text-3xl font-semibold tracking-tight">{data ? data.profile.displayName : "Account"}</h1>
-            <p className="text-sm text-muted">Virtual USD. Closed P&L counts filled paper trades only.</p>
+            <div className="mt-2 flex items-center gap-3">
+              <Avatar name={data?.profile.displayName ?? "Trader"} src={data?.profile.avatar} />
+              <div>
+                <h1 className="text-3xl font-semibold tracking-tight">
+                  {data ? `Welcome, ${data.profile.displayName}` : "Account"}
+                </h1>
+                <p className="text-sm text-muted">
+                  {data?.profile.username ? `@${data.profile.username}` : "Set a username in Profile"}
+                  {data?.profile.country ? ` · ${data.profile.country}` : ""}
+                  {data ? ` · ${data.profile.status}` : ""}
+                </p>
+              </div>
+            </div>
+            <p className="mt-2 text-sm text-muted">Virtual USD. Closed P&L counts filled paper trades only. Your book is not visible to other accounts.</p>
           </div>
-          <Link to="/trade/$symbol" params={{ symbol: "EURUSD" }} className="inline-flex h-11 items-center rounded-md bg-gold px-4 text-sm font-semibold text-bg">
-            Trade
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/inbox" className="inline-flex h-11 items-center rounded-md border border-line px-4 text-sm">Inbox</Link>
+            <Link to="/profile" className="inline-flex h-11 items-center rounded-md border border-line px-4 text-sm">Profile</Link>
+            <Link to="/trade/$symbol" params={{ symbol: "EURUSD" }} className="inline-flex h-11 items-center rounded-md bg-gold px-4 text-sm font-semibold text-bg">
+              Trade
+            </Link>
+          </div>
         </div>
         {book.error && <p className="text-sm text-down">{book.error}</p>}
         {data?.profile.status === "suspended" && <p className="rounded-md border border-down/40 px-3 py-2 text-sm text-down">This account is suspended. New paper orders are blocked.</p>}
@@ -132,6 +148,11 @@ function DashboardPage() {
       </div>
     </AppShell>
   );
+}
+
+function Avatar({ name, src }: { name: string; src?: string }) {
+  if (src) return <img src={src} alt="" className="h-12 w-12 rounded-full object-cover" />;
+  return <span className="grid h-12 w-12 place-items-center rounded-full bg-raised text-sm font-semibold">{name.slice(0, 1).toUpperCase()}</span>;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
