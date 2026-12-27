@@ -1,4 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { Mark } from "@/components/auth-frame";
 import { readLocalExperience } from "@/lib/experience";
 import { APP_VERSION } from "@/lib/identity";
@@ -8,7 +9,11 @@ export const Route = createFileRoute("/welcome")({ component: WelcomePage });
 
 function WelcomePage() {
   const navigate = useNavigate();
-  const locale = readLocalExperience().locale ?? "en";
+  const [locale, setLocale] = useState("en");
+  useEffect(() => {
+    const prefs = readLocalExperience();
+    if (prefs.locale) setLocale(prefs.locale);
+  }, []);
 
   function browse() {
     try {

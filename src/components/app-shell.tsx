@@ -1,5 +1,37 @@
-import { Link, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import {
+  Bell,
+  BookOpen,
+  Calculator,
+  Calendar,
+  CandlestickChart,
+  CircleDollarSign,
+  ClipboardList,
+  Compass,
+  FileText,
+  FlaskConical,
+  Gem,
+  Inbox,
+  Landmark,
+  Layers,
+  LayoutGrid,
+  LifeBuoy,
+  Lightbulb,
+  LineChart,
+  MessagesSquare,
+  Moon,
+  Newspaper,
+  PanelsTopLeft,
+  ScanSearch,
+  Settings,
+  Shield,
+  Star,
+  Sun,
+  UserRound,
+  Wallet,
+  type LucideIcon,
+} from "lucide-react";
 import { toast } from "sonner";
 import { getAccessGate, getDashboard, getExperience, saveExperience, verifyTotpCode } from "@/lib/api";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
@@ -10,7 +42,45 @@ import { fmt } from "@/lib/format";
 import { HELP } from "@/lib/help";
 import { INSTRUMENTS, activeSessions, fxMarketOpen } from "@/lib/instruments";
 import { navLabel } from "@/lib/i18n";
+import { Mark } from "@/components/auth-frame";
 import { DeskTour } from "@/components/tour";
+
+const InsideShell = createContext(false);
+
+const ICONS: Record<string, LucideIcon> = {
+  Board: LayoutGrid,
+  Workspace: PanelsTopLeft,
+  Account: Landmark,
+  Watchlist: Star,
+  "All markets": LineChart,
+  Screener: ScanSearch,
+  Scanner: Compass,
+  Forex: CircleDollarSign,
+  Gold: Gem,
+  Silver: Gem,
+  Metals: Layers,
+  Chart: CandlestickChart,
+  Analysis: LineChart,
+  Intelligence: Compass,
+  Timeframes: Layers,
+  Lab: FlaskConical,
+  Report: FileText,
+  Community: MessagesSquare,
+  Alerts: Bell,
+  Ideas: Lightbulb,
+  Calendar: Calendar,
+  News: Newspaper,
+  Calculators: Calculator,
+  Journal: BookOpen,
+  Blotter: ClipboardList,
+  Holdings: Landmark,
+  Funds: Wallet,
+  Inbox: Inbox,
+  Help: LifeBuoy,
+  Preferences: Settings,
+  Profile: UserRound,
+  Admin: Shield,
+};
 
 const GROUPS = [
   {
@@ -66,6 +136,13 @@ const GROUPS = [
   },
 ] as const;
 
+const DOCK = [
+  { to: "/markets", label: "Markets" },
+  { to: "/forex", label: "Forex" },
+  { to: "/trade/$symbol", label: "Chart", params: { symbol: "XAUUSD" } },
+  { to: "/gold", label: "Gold" },
+] as const;
+
 function zone(timeZone: string, now: Date) {
   return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone }).format(now);
 }
@@ -76,18 +153,25 @@ function activePath(path: string, to: string) {
   return path === base || path.startsWith(`${base}/`);
 }
 
-export function AppShell({ children, requireAuth = false }: { children: ReactNode; requireAuth?: boolean }) {
-  const { user, isPending } = useCurrentUserState();
+function NavIcon({ label }: { label: string }) {
+  const Icon = ICONS[label] ?? LayoutGrid;
+  return <Icon className="nav-icon" strokeWidth={1.5} aria-hidden />;
+}
+
+/** Persistent chrome. Mounted once by the pathless layout so navigation does not rebuild the sidebar. */
+export function ShellFrame({ children }: { children: ReactNode }) {
+  const { user } = useCurrentUserState();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const [equity, setEquity] = useState<number | null>(null);
   const [role, setRole] = useState<"user" | "admin" | null>(null);
   const [unread, setUnread] = useState(0);
   const [locale, setLocale] = useState("en");
   const [experience, setExperience] = useState<Experience | null>(null);
-  const [mfa, setMfa] = useState<boolean | null>(null);
-  const [code, setCode] = useState("");
   const [now, setNow] = useState(() => new Date());
   const [more, setMore] = useState(false);
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const moreRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 30000);
@@ -104,6 +188,9 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
   useEffect(() => {
     if (!user) {
       setExperience(null);
+      setEquity(null);
+      setRole(null);
+      setUnread(0);
       return;
     }
     let cancel = false;
@@ -157,8 +244,214 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
     let cancel = false;
     getAccessGate()
       .then((gate) => {
+        if (!cancel) setUnread(gate.unread);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancel = true;
+    };
+  }, [user?.id, path]);
+
+  useEffect(() => {
+    if (!more) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMore(false);
+    };
+    window.addEventListener("keydown", onKey);
+    moreRef.current?.focus();
+    return () => window.removeEventListener("keydown", onKey);
+  }, [more]);
+
+  useEffect(() => {
+    setMore(false);
+  }, [path]);
+
+  const open = fxMarketOpen(now);
+  const sessions = activeSessions(now);
+  const activeGroup = GROUPS.find((group) => group.items.some((item) => activePath(path, item.to)))?.label;
+
+  function groupOpen(label: string) {
+    if (label in opened) return opened[label];
+    return label === activeGroup;
+  }
+
+  return (
+    <InsideShell.Provider value={true}>
+      <div className="desk min-h-screen text-fg">
+        <a href="#desk-main" className="skip-link">
+          Skip to content
+        </a>
+        <div className="lg:grid lg:grid-cols-[248px_minmax(0,1fr)] xl:grid-cols-[248px_minmax(0,1fr)]">
+          <aside className="sticky top-0 hidden h-screen flex-col border-e border-line bg-bg/80 px-3 py-5 backdrop-blur lg:flex">
+            <Link to="/" className="flex items-center gap-2.5 px-2">
+              <Mark />
+              <span className="text-sm tracking-wide">TradePro Elite</span>
+            </Link>
+            <p className="mt-3 px-2 text-xs leading-5 text-faint">Paper book. No live order leaves this desk.</p>
+            <nav ref={navRef} className="mt-6 flex-1 space-y-4 overflow-y-auto" aria-label="Desk">
+              {GROUPS.map((group) => {
+                const shown = groupOpen(group.label);
+                return (
+                  <div key={group.label}>
+                    <button
+                      type="button"
+                      className="flex w-full items-center justify-between px-2 py-1 text-[0.68rem] uppercase tracking-[0.18em] text-faint"
+                      aria-expanded={shown}
+                      onClick={() => setOpened((current) => ({ ...current, [group.label]: !shown }))}
+                    >
+                      {group.label}
+                      <span aria-hidden>{shown ? "–" : "+"}</span>
+                    </button>
+                    {shown && (
+                      <div className="mt-1 space-y-0.5">
+                        {group.items.map((item) => {
+                          const on = activePath(path, item.to);
+                          return (
+                            <Link
+                              key={item.label}
+                              to={item.to}
+                              params={"params" in item ? item.params : undefined}
+                              className={cn("nav-link", on && "is-on")}
+                              aria-current={on ? "page" : undefined}
+                            >
+                              <NavIcon label={item.label} />
+                              <span>{navLabel(locale, item.label)}</span>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {role === "admin" && (
+                <Link to="/admin" className={cn("nav-link", path.startsWith("/admin") && "is-on")} aria-current={path.startsWith("/admin") ? "page" : undefined}>
+                  <NavIcon label="Admin" />
+                  <span>Admin</span>
+                </Link>
+              )}
+            </nav>
+          </aside>
+          <div className="min-w-0">
+            <header className="sticky top-0 z-30 border-b border-line bg-bg/80 backdrop-blur-md">
+              <div className="flex h-14 items-center gap-2 px-3 lg:h-16 sm:px-4">
+                <Link to="/" className="flex shrink-0 items-center gap-2 lg:hidden" aria-label="TradePro Elite">
+                  <Mark />
+                </Link>
+                <MarketSearch />
+                <CommandSearch />
+                <div className="ms-auto flex shrink-0 items-center gap-1.5 text-xs text-muted">
+                  <span className={cn("meta-pill hidden sm:inline-flex", open ? "text-up" : "text-muted")} title={open ? "FX open" : "FX closed"}>
+                    <span className={cn("status-dot", open ? "is-up" : "is-down")} aria-hidden />
+                    <span className="hidden lg:inline">{open ? "FX open" : "FX closed"}</span>
+                  </span>
+                  <span className="status-dot sm:hidden" data-state={open ? "up" : "down"} title={open ? "FX open" : "FX closed"} />
+                  <span className="meta-pill hidden xl:inline-flex">{sessions.join(" · ") || "—"}</span>
+                  <span className="num hidden lg:inline">LN {zone("Europe/London", now)}</span>
+                  <span className="num hidden md:inline">NY {zone("America/New_York", now)}</span>
+                  {user && equity != null && <span className="num hidden text-fg md:inline">{fmt(equity)}</span>}
+                  <ThemeToggle />
+                  <Link to="/inbox" className="meta-pill relative hidden text-fg sm:inline-flex" aria-label={unread > 0 ? `Inbox, ${unread} unread` : "Inbox"}>
+                    <Inbox className="h-4 w-4" strokeWidth={1.5} aria-hidden />
+                    {unread > 0 && <span className="ms-1 num">{unread}</span>}
+                  </Link>
+                  <UserButton />
+                </div>
+              </div>
+            </header>
+            <main id="desk-main" className="pb-28 lg:pb-10">
+              {children}
+            </main>
+          </div>
+        </div>
+        <nav className="dock lg:hidden" aria-label="Primary">
+          {DOCK.map((item) => {
+            const on = activePath(path, item.to);
+            return (
+              <Link key={item.label} to={item.to} params={"params" in item ? item.params : undefined} aria-current={on ? "page" : undefined} className={on ? "is-on" : undefined}>
+                <NavIcon label={item.label === "Markets" ? "All markets" : item.label} />
+                <span>{navLabel(locale, item.label)}</span>
+              </Link>
+            );
+          })}
+          <button type="button" onClick={() => setMore(true)} aria-expanded={more} aria-haspopup="dialog">
+            <Layers className="nav-icon" strokeWidth={1.5} aria-hidden />
+            <span>More</span>
+          </button>
+        </nav>
+        {more && (
+          <div className="fixed inset-0 z-40 lg:hidden">
+            <button type="button" className="absolute inset-0 bg-bg/70" aria-label="Close menu" onClick={() => setMore(false)} />
+            <div
+              ref={moreRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label="All desks"
+              tabIndex={-1}
+              className="sheet absolute inset-x-0 bottom-0 max-h-[78vh] overflow-y-auto p-3"
+            >
+              {GROUPS.map((group) => (
+                <div key={group.label} className="mb-3">
+                  <p className="px-2 text-[0.68rem] uppercase tracking-[0.18em] text-faint">{group.label}</p>
+                  {group.items.map((item) => (
+                    <Link
+                      key={item.label}
+                      to={item.to}
+                      params={"params" in item ? item.params : undefined}
+                      className="nav-link"
+                      onClick={() => setMore(false)}
+                    >
+                      <NavIcon label={item.label} />
+                      {navLabel(locale, item.label)}
+                    </Link>
+                  ))}
+                </div>
+              ))}
+              {role === "admin" && (
+                <Link to="/admin" className="nav-link" onClick={() => setMore(false)}>
+                  <NavIcon label="Admin" />
+                  Admin
+                </Link>
+              )}
+            </div>
+          </div>
+        )}
+        {experience && !experience.tourDone && (
+          <DeskTour
+            onDone={() => {
+              setExperience({ ...experience, tourDone: true });
+              void saveExperience({ data: { tourDone: true } }).catch(() => undefined);
+            }}
+          />
+        )}
+      </div>
+    </InsideShell.Provider>
+  );
+}
+
+export function AppShell({ children, requireAuth = false }: { children: ReactNode; requireAuth?: boolean }) {
+  const inside = useContext(InsideShell);
+  const gate = (
+    <AuthGate requireAuth={requireAuth}>
+      {children}
+    </AuthGate>
+  );
+  if (inside) return gate;
+  return <ShellFrame>{gate}</ShellFrame>;
+}
+
+function AuthGate({ children, requireAuth }: { children: ReactNode; requireAuth: boolean }) {
+  const { user, isPending } = useCurrentUserState();
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  const [mfa, setMfa] = useState<boolean | null>(null);
+  const [code, setCode] = useState("");
+
+  useEffect(() => {
+    if (!user || !requireAuth) return;
+    let cancel = false;
+    getAccessGate()
+      .then((gate) => {
         if (cancel) return;
-        setUnread(gate.unread);
         setMfa(gate.totpEnabled && !gate.mfaFresh);
       })
       .catch(() => {
@@ -167,7 +460,7 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
     return () => {
       cancel = true;
     };
-  }, [user?.id, path]);
+  }, [user?.id, path, requireAuth]);
 
   async function submitMfa(event: FormEvent) {
     event.preventDefault();
@@ -182,155 +475,23 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
   }
 
   if (requireAuth && isPending) {
-    return <div className="grid min-h-screen place-items-center bg-bg text-muted">Opening the desk…</div>;
+    return <div className="grid min-h-[40vh] place-items-center text-muted">Opening the desk…</div>;
   }
   if (requireAuth && !user) return <RedirectToSignIn />;
-
-  const open = fxMarketOpen(now);
-  const sessions = activeSessions(now);
-
-  return (
-    <div className="desk min-h-screen text-fg">
-      <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <aside className="sticky top-0 hidden h-screen flex-col border-r border-line bg-bg/70 px-3 py-5 backdrop-blur lg:flex">
-          <Link to="/" className="flex items-center gap-2.5 px-2">
-            <Mark />
-            <span className="text-sm tracking-wide">TradePro Elite</span>
-          </Link>
-          <p className="mt-3 px-2 text-xs leading-5 text-faint">Paper book. No live order leaves this desk.</p>
-          <nav className="mt-6 flex-1 space-y-5 overflow-y-auto">
-            {GROUPS.map((group) => (
-              <div key={group.label}>
-                <p className="px-2 text-[0.65rem] uppercase tracking-[0.18em] text-faint">{group.label}</p>
-                <div className="mt-1.5 space-y-0.5">
-                  {group.items.map((item) => {
-                    const on = activePath(path, item.to);
-                    return (
-                      <Link
-                        key={item.label}
-                        to={item.to}
-                        params={"params" in item ? item.params : undefined}
-                        className={cn("nav-link", on && "is-on")}
-                      >
-                        {navLabel(locale, item.label)}
-                      </Link>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-            {role === "admin" && (
-              <Link to="/admin" className={cn("nav-link", path.startsWith("/admin") && "is-on text-gold")}>
-                Admin
-              </Link>
-            )}
-          </nav>
-        </aside>
-        <div className="min-w-0">
-          <header className="sticky top-0 z-30 border-b border-line bg-bg/75 backdrop-blur-md">
-            <div className="flex h-16 items-center gap-2 px-3 sm:px-4">
-              <Link to="/" className="flex items-center gap-2 lg:hidden">
-                <Mark />
-                <span className="text-sm">TradePro</span>
-              </Link>
-              <MarketSearch />
-              <CommandSearch />
-              <div className="ml-auto flex items-center gap-2 text-xs text-muted">
-                <span className={cn("meta-pill inline-flex", open ? "text-up" : "text-down")}>{open ? "FX open" : "FX closed"}</span>
-                <span className="meta-pill hidden xl:inline-flex">{sessions.join(" · ") || "—"}</span>
-                <span className="num hidden lg:inline">LN {zone("Europe/London", now)}</span>
-                <span className="num hidden sm:inline">NY {zone("America/New_York", now)}</span>
-                {user && equity != null && <span className="num hidden text-fg sm:inline">{fmt(equity)}</span>}
-                <ThemeToggle />
-                <Link to="/inbox" className="meta-pill hidden text-fg sm:inline-flex">
-                  Inbox{unread > 0 ? ` ${unread}` : ""}
-                </Link>
-                <UserButton />
-              </div>
-            </div>
-          </header>
-          <main className="pb-28 lg:pb-8">
-            {requireAuth && mfa ? (
-              <form onSubmit={submitMfa} className="mx-auto mt-10 max-w-sm space-y-3 rounded-lg border border-line bg-surface p-4">
-                <h1 className="text-xl font-semibold">Authenticator</h1>
-                <p className="text-sm text-muted">This account asks for a 6-digit code from the authenticator app before the paper book opens. It is not an SMS code.</p>
-                <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" className="h-11 w-full rounded-md border border-line bg-bg px-3" placeholder="6-digit code" />
-                <button type="submit" className="h-11 w-full rounded-md bg-gold font-semibold text-bg">Continue</button>
-              </form>
-            ) : (
-              children
-            )}
-          </main>
-        </div>
-      </div>
-      <nav className="dock flex lg:hidden">
-        {[
-          { to: "/markets", label: "Markets" },
-          { to: "/forex", label: "Forex" },
-          { to: "/trade/$symbol", label: "Chart", params: { symbol: "XAUUSD" } },
-          { to: "/gold", label: "Gold" },
-        ].map((item) => (
-          <Link key={item.label} to={item.to} params={"params" in item ? item.params : undefined}>
-            {navLabel(locale, item.label)}
-          </Link>
-        ))}
-        <button type="button" onClick={() => setMore((v) => !v)}>
-          More
-        </button>
-      </nav>
-      {more && (
-        <div className="fixed inset-x-3 bottom-20 z-40 max-h-[70vh] overflow-y-auto rounded-lg border border-line bg-surface p-2 shadow-2xl lg:hidden">
-          {[
-            ["/", "Board"],
-            ["/workspace", "Workspace"],
-            ["/screener", "Screener"],
-            ["/scanner", "Scanner"],
-            ["/alerts", "Alerts"],
-            ["/ideas", "Ideas"],
-            ["/holdings", "Holdings"],
-            ["/silver", "Silver"],
-            ["/metals", "Metals"],
-            ["/watchlist", "Watchlist"],
-            ["/analysis", "Analysis"],
-            ["/intel", "Intelligence"],
-            ["/lab", "Lab"],
-            ["/community", "Community"],
-            ["/calendar", "Calendar"],
-            ["/news", "News"],
-            ["/risk", "Calculators"],
-            ["/journal", "Journal"],
-            ["/inbox", "Inbox"],
-            ["/dashboard", "Account"],
-            ["/orders", "Blotter"],
-            ["/wallet", "Funds"],
-            ["/profile", "Profile"],
-            ["/help", "Help"],
-            ["/preferences", "Preferences"],
-          ].map(([to, label]) => (
-            <Link key={to} to={to} className="block rounded-md px-3 py-3 text-sm" onClick={() => setMore(false)}>
-              {navLabel(locale, label)}
-            </Link>
-          ))}
-        </div>
-      )}
-      {experience && !experience.tourDone && (
-        <DeskTour
-          onDone={() => {
-            setExperience({ ...experience, tourDone: true });
-            void saveExperience({ data: { tourDone: true } }).catch(() => undefined);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function Mark() {
-  return (
-    <span className="grid h-8 w-8 place-items-center rounded-full border border-gold/40 text-[0.62rem] tracking-[0.12em] text-gold" aria-hidden>
-      TE
-    </span>
-  );
+  if (requireAuth && mfa) {
+    return (
+      <form onSubmit={submitMfa} className="panel mx-auto mt-10 max-w-sm space-y-3 p-5">
+        <h1>Authenticator</h1>
+        <p className="text-sm text-muted">This account asks for a 6-digit code from the authenticator app before the paper book opens. It is not an SMS code.</p>
+        <label className="block text-sm">
+          <span className="mb-1 block text-xs text-muted">Authenticator code</span>
+          <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" className="field" placeholder="6-digit code" />
+        </label>
+        <button type="submit" className="btn btn-primary w-full">Continue</button>
+      </form>
+    );
+  }
+  return children;
 }
 
 function ThemeToggle() {
@@ -341,16 +502,18 @@ function ThemeToggle() {
   return (
     <button
       type="button"
-      className="h-9 rounded-md px-2 text-xs text-muted"
+      className="icon-btn"
+      aria-label={light ? "Switch to dark theme" : "Switch to light theme"}
       onClick={() => {
         const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
         if (next === "light") document.documentElement.dataset.theme = "light";
         else delete document.documentElement.dataset.theme;
         localStorage.setItem("tpe-theme", next);
         setLight(next === "light");
+        window.dispatchEvent(new Event("tpe-theme"));
       }}
     >
-      {light ? "Dark" : "Light"}
+      {light ? <Moon className="h-4 w-4" strokeWidth={1.5} /> : <Sun className="h-4 w-4" strokeWidth={1.5} />}
     </button>
   );
 }
@@ -383,10 +546,27 @@ const PAGES: { to: "/" | "/workspace" | "/dashboard" | "/watchlist" | "/markets"
   { to: "/plan", label: "Plan" },
 ];
 
+function useOverlayFocus(open: boolean, inputRef: { current: HTMLInputElement | null }) {
+  const last = useRef<HTMLElement | null>(null);
+  const was = useRef(false);
+  useEffect(() => {
+    if (open) {
+      was.current = true;
+      last.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      inputRef.current?.focus();
+      return;
+    }
+    if (was.current) last.current?.focus?.();
+  }, [open, inputRef]);
+}
+
 function CommandSearch() {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  useOverlayFocus(open, inputRef);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -394,15 +574,10 @@ function CommandSearch() {
         event.preventDefault();
         setOpen(true);
       }
-      if (event.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-
-  useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
 
   const q = query.trim().toLowerCase();
   const pages = PAGES.filter((item) => item.label.toLowerCase().includes(q)).slice(0, 6);
@@ -415,44 +590,90 @@ function CommandSearch() {
       return [];
     }
   })();
+  const choices: { key: string; label: string; hint: string; run: () => void }[] = [
+    ...markets.map((item) => ({
+      key: item.symbol,
+      label: item.display,
+      hint: item.name,
+      run: () => {
+        setOpen(false);
+        void navigate({ to: "/trade/$symbol", params: { symbol: item.symbol } });
+      },
+    })),
+    ...articles.map((article) => ({
+      key: article.id,
+      label: `Help · ${article.title}`,
+      hint: "Help",
+      run: () => {
+        setOpen(false);
+        void navigate({ to: "/help" });
+      },
+    })),
+    ...pages.map((item) => ({
+      key: item.to,
+      label: item.label,
+      hint: "Page",
+      run: () => {
+        setOpen(false);
+        void navigate({ to: item.to });
+      },
+    })),
+  ];
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="hidden h-9 items-center rounded-full border border-line px-3 text-xs text-muted md:inline-flex">
+      <button type="button" onClick={() => setOpen(true)} className="hidden h-11 items-center rounded-full border border-line-strong px-3 text-xs text-muted md:inline-flex">
         Jump
-        <span className="ml-2 text-faint">⌘K</span>
+        <span className="ms-2 text-faint">⌘K</span>
       </button>
       {open && (
-        <div className="fixed inset-0 z-50 grid place-items-start bg-bg/70 px-3 pt-20" onClick={() => setOpen(false)}>
-          <div className="panel mx-auto w-full max-w-lg p-3" onClick={(event) => event.stopPropagation()}>
-            <input ref={inputRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Symbol or page" className="h-11 w-full rounded-md border border-line bg-bg px-3" />
-            <ul className="mt-2">
-              {markets.map((item) => (
-                <li key={item.symbol}>
-                  <Link to="/trade/$symbol" params={{ symbol: item.symbol }} className="flex justify-between rounded-md px-2 py-2 text-sm hover:bg-raised" onClick={() => setOpen(false)}>
-                    <span>{item.display}</span>
-                    <span className="text-xs text-muted">{item.name}</span>
-                  </Link>
-                </li>
-              ))}
-              {articles.map((article) => (
-                <li key={article.id}>
-                  <Link to="/help" className="block rounded-md px-2 py-2 text-sm text-muted hover:bg-raised hover:text-fg" onClick={() => setOpen(false)}>
-                    Help · {article.title}
-                  </Link>
-                </li>
-              ))}
+        <div className="overlay" onClick={() => setOpen(false)}>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Jump"
+            className="panel mx-auto w-full max-w-lg p-3"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setCursor(0);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setOpen(false);
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  setCursor((value) => Math.min(choices.length - 1, value + 1));
+                }
+                if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setCursor((value) => Math.max(0, value - 1));
+                }
+                if (event.key === "Enter" && choices[cursor]) {
+                  event.preventDefault();
+                  choices[cursor].run();
+                }
+              }}
+              placeholder="Symbol or page"
+              className="field"
+              aria-activedescendant={choices[cursor] ? `jump-${cursor}` : undefined}
+            />
+            <ul className="mt-2" role="listbox">
               {!q && recent.slice(0, 4).map((item) => (
                 <li key={item} className="px-2 py-1 text-xs text-faint">Recent · {item}</li>
               ))}
-              {pages.map((item) => (
-                <li key={item.to}>
-                  <Link to={item.to} className="block rounded-md px-2 py-2 text-sm text-muted hover:bg-raised hover:text-fg" onClick={() => setOpen(false)}>
-                    {item.label}
-                  </Link>
+              {choices.map((item, index) => (
+                <li key={item.key} id={`jump-${index}`} role="option" aria-selected={index === cursor}>
+                  <button type="button" className={cn("flex w-full justify-between rounded-md px-2 py-2 text-start text-sm", index === cursor && "bg-raised")} onClick={item.run}>
+                    <span>{item.label}</span>
+                    <span className="text-xs text-muted">{item.hint}</span>
+                  </button>
                 </li>
               ))}
-              {markets.length === 0 && pages.length === 0 && <li className="px-2 py-3 text-sm text-muted">No match.</li>}
+              {choices.length === 0 && <li className="px-2 py-3 text-sm text-muted">No match.</li>}
             </ul>
           </div>
         </div>
@@ -462,9 +683,12 @@ function CommandSearch() {
 }
 
 function MarketSearch() {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [cursor, setCursor] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  useOverlayFocus(open, inputRef);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -474,49 +698,69 @@ function MarketSearch() {
         event.preventDefault();
         setOpen(true);
       }
-      if (event.key === "Escape") setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  useEffect(() => {
-    if (open) inputRef.current?.focus();
-  }, [open]);
-
   const matches = INSTRUMENTS.filter((item) => `${item.display} ${item.name} ${item.symbol}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 8);
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className="hidden h-9 items-center gap-2 rounded-md border border-line bg-surface px-3 text-xs text-muted sm:inline-flex">
+      <button type="button" onClick={() => setOpen(true)} className="hidden h-11 items-center gap-2 rounded-xl border border-line-strong bg-surface px-3 text-xs text-muted sm:inline-flex">
         Search markets
-        <span className="rounded-sm bg-raised px-1.5 py-0.5 text-faint">/</span>
+        <span className="rounded-md bg-raised px-1.5 py-0.5 text-faint">/</span>
       </button>
-      <button type="button" onClick={() => setOpen(true)} className="h-9 rounded-md px-2 text-xs text-muted sm:hidden">
-        Search
+      <button type="button" onClick={() => setOpen(true)} className="icon-btn sm:hidden" aria-label="Search markets">
+        <ScanSearch className="h-4 w-4" strokeWidth={1.5} />
       </button>
       {open && (
-        <div className="fixed inset-0 z-50 grid place-items-start bg-bg/70 px-3 pt-20" onClick={() => setOpen(false)}>
-          <div className="panel mx-auto w-full max-w-lg p-3" onClick={(event) => event.stopPropagation()}>
-            <input
-              ref={inputRef}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="EUR, gold, Nikkei…"
-              className="h-11 w-full rounded-md border border-line bg-bg px-3"
-            />
-            <ul className="mt-2">
-              {matches.map((item) => (
-                <li key={item.symbol}>
-                  <Link
-                    to="/trade/$symbol"
-                    params={{ symbol: item.symbol }}
-                    className="flex items-center justify-between rounded-md px-2 py-2 text-sm hover:bg-raised"
-                    onClick={() => setOpen(false)}
+        <div className="overlay" onClick={() => setOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Search markets" className="panel mx-auto w-full max-w-lg p-3" onClick={(event) => event.stopPropagation()}>
+            <label className="block text-sm">
+              <span className="sr-only">Instrument</span>
+              <input
+                ref={inputRef}
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setCursor(0);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setOpen(false);
+                  if (event.key === "ArrowDown") {
+                    event.preventDefault();
+                    setCursor((value) => Math.min(matches.length - 1, value + 1));
+                  }
+                  if (event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setCursor((value) => Math.max(0, value - 1));
+                  }
+                  if (event.key === "Enter" && matches[cursor]) {
+                    event.preventDefault();
+                    const symbol = matches[cursor].symbol;
+                    setOpen(false);
+                    void navigate({ to: "/trade/$symbol", params: { symbol } });
+                  }
+                }}
+                placeholder="EUR, gold, Nikkei…"
+                className="field"
+              />
+            </label>
+            <ul className="mt-2" role="listbox">
+              {matches.map((item, index) => (
+                <li key={item.symbol} role="option" aria-selected={index === cursor}>
+                  <button
+                    type="button"
+                    className={cn("flex w-full items-center justify-between rounded-md px-2 py-2 text-start text-sm", index === cursor && "bg-raised")}
+                    onClick={() => {
+                      setOpen(false);
+                      void navigate({ to: "/trade/$symbol", params: { symbol: item.symbol } });
+                    }}
                   >
                     <span>{item.display}</span>
                     <span className="text-xs text-muted">{item.name}</span>
-                  </Link>
+                  </button>
                 </li>
               ))}
               {matches.length === 0 && <li className="px-2 py-3 text-sm text-muted">No instrument matches.</li>}

@@ -40,9 +40,11 @@ export function AuthFrame({
 
 export function Mark() {
   return (
-    <span className="grid h-9 w-9 place-items-center rounded-full border border-gold/50 text-[0.65rem] font-medium tracking-[0.14em] text-gold" aria-hidden>
-      TE
-    </span>
+    <svg viewBox="0 0 32 32" className="h-8 w-8 text-gold" aria-hidden>
+      <circle cx="16" cy="16" r="14.5" fill="none" stroke="currentColor" strokeWidth="1" />
+      <circle cx="16" cy="16" r="10.5" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1" />
+      <path d="M11.2 21V11.6h3.05c1.35 0 2.2.72 2.2 1.82s-.85 1.82-2.2 1.82H11.2m3.05 0 2.85 5.76M18.4 21V11.6H22.8M18.4 16.2h3.15" fill="none" stroke="currentColor" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 

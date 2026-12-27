@@ -568,6 +568,24 @@ export function TerminalChart({
   }, [signature, drawings, settings, chartType, shown, ready]);
 
   useEffect(() => {
+    const paint = () => {
+      const chart = apiRef.current?.chart as { applyOptions?: (options: object) => void } | undefined;
+      if (!chart?.applyOptions) return;
+      const styles = getComputedStyle(document.documentElement);
+      const pick = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback;
+      const line = pick("--color-line", "#2c343d");
+      chart.applyOptions({
+        layout: { background: { color: pick("--color-bg", "#07080a") }, textColor: pick("--color-muted", "#b3ada3") },
+        grid: { vertLines: { color: line }, horzLines: { color: line } },
+        rightPriceScale: { borderColor: line },
+        timeScale: { borderColor: line },
+      });
+    };
+    window.addEventListener("tpe-theme", paint);
+    return () => window.removeEventListener("tpe-theme", paint);
+  }, [ready]);
+
+  useEffect(() => {
     const mode = scale === "log" ? 1 : scale === "percent" ? 2 : 0;
     apiRef.current?.chart.priceScale("right").applyOptions({ mode, autoScale: true });
   }, [scale, ready]);

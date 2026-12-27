@@ -1,9 +1,10 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { Navigate } from "@tanstack/react-router";
+import { Link, Navigate } from "@tanstack/react-router";
 import { GROK_PROVIDERS, authEnabled, signIn, signOut } from "./client";
 import { hasGateSessionMarker } from "./gate-session-marker";
 import { resolveSignInGateState } from "./sign-in-gate";
 import { useCurrentUser, useCurrentUserState } from "./use-current-user";
+import { queryClient } from "@/lib/query-client";
 
 const subscribeToNothing = () => () => {};
 const noGateSessionOnServer = () => false;
@@ -99,34 +100,35 @@ export function UserButton() {
   );
   if (!user) return null;
   const label = user.displayName ?? user.primaryEmail ?? "Account";
+  const initial = label.charAt(0).toUpperCase();
   return (
-    <div className="flex items-center gap-2">
-      {user.profileImageUrl ? (
-        <img
-          src={user.profileImageUrl}
-          alt=""
-          className="h-8 w-8 rounded-full object-cover"
-        />
-      ) : (
-        <span className="grid h-8 w-8 place-items-center rounded-full border border-gold/40 text-xs text-gold">
-          {label.charAt(0).toUpperCase()}
-        </span>
-      )}
-      <span className="hidden max-w-32 truncate text-sm sm:inline">{label}</span>
-      {authEnabled && !gateSession && (
-        <button
-          type="button"
-          disabled={signingOut}
-          onClick={() => {
-            setSigningOut(true);
-            // Success navigates away; on failure re-enable so it can be retried.
-            void signOut().catch(() => setSigningOut(false));
-          }}
-          className="cursor-pointer text-xs text-muted hover:text-fg disabled:cursor-wait"
-        >
-          {signingOut ? "Signing out…" : "Sign out"}
-        </button>
-      )}
-    </div>
+    <details className="relative">
+      <summary className="grid h-11 w-11 cursor-pointer list-none place-items-center rounded-full" aria-label="Account menu">
+        {user.profileImageUrl ? (
+          <img src={user.profileImageUrl} alt="" className="h-8 w-8 rounded-full object-cover" />
+        ) : (
+          <span className="grid h-8 w-8 place-items-center rounded-full border border-gold/40 text-xs text-gold">{initial}</span>
+        )}
+      </summary>
+      <div className="absolute end-0 z-50 mt-1 w-52 rounded-2xl border border-line-strong bg-surface p-1 shadow-xl">
+        <p className="truncate px-2 py-1.5 text-xs text-muted">{label}</p>
+        <Link to="/profile" className="block rounded-lg px-2 py-2 text-sm hover:bg-raised">Profile</Link>
+        <Link to="/preferences" className="block rounded-lg px-2 py-2 text-sm hover:bg-raised">Preferences</Link>
+        {authEnabled && !gateSession && (
+          <button
+            type="button"
+            disabled={signingOut}
+            className="block w-full rounded-lg px-2 py-2 text-start text-sm text-muted hover:bg-raised hover:text-fg disabled:cursor-wait"
+            onClick={() => {
+              setSigningOut(true);
+              queryClient.clear();
+              void signOut().catch(() => setSigningOut(false));
+            }}
+          >
+            {signingOut ? "Signing out…" : "Sign out"}
+          </button>
+        )}
+      </div>
+    </details>
   );
 }

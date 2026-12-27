@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n";
 type Stage = { id: string; label: string; state: "wait" | "run" | "ok" | "fail"; detail?: string };
 
 export function BootScreen({ children }: { children: ReactNode }) {
-  const locale = readLocalExperience().locale ?? "en";
+  const [locale, setLocale] = useState("en");
   const [phase, setPhase] = useState<"boot" | "app">("boot");
   const [stages, setStages] = useState<Stage[]>([
     { id: "desk", label: "Preparing the workspace", state: "run" },
@@ -26,6 +26,8 @@ export function BootScreen({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
+    const prefs = readLocalExperience();
+    if (prefs.locale) setLocale(prefs.locale);
     let seen = false;
     try {
       seen = sessionStorage.getItem("tpe-booted") === "1";

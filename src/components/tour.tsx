@@ -11,7 +11,7 @@ export function DeskTour({ onDone }: { onDone: (finished: boolean) => void }) {
   const [step, setStep] = useState(0);
   const current = STEPS[step]!;
   return (
-    <div className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-md rounded-lg border border-gold/40 bg-surface p-4 shadow-xl">
+    <div className="tour-card rounded-2xl border border-gold/40 bg-surface p-4 shadow-xl">
       <p className="text-xs text-faint">Tour {step + 1} of {STEPS.length}</p>
       <h2 className="mt-1 text-lg">{current.title}</h2>
       <p className="mt-1 text-sm text-muted">{current.body}</p>

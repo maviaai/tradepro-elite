@@ -1,7 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { tone } from "@/components/quote-bits";
-import { Quality } from "@/routes/index";
+import { Quality, tone } from "@/components/quote-bits";
 import { getBoard, getCandles, getNews } from "@/lib/api";
 import { fmtPct } from "@/lib/format";
 import { fmtDigits, getInstrument, type Candle } from "@/lib/instruments";

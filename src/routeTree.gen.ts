@@ -9,130 +9,55 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as AdminRouteImport } from './routes/admin'
-import { Route as AlertsRouteImport } from './routes/alerts'
-import { Route as AnalysisRouteImport } from './routes/analysis'
-import { Route as CalendarRouteImport } from './routes/calendar'
-import { Route as CommunityRouteImport } from './routes/community'
-import { Route as DashboardRouteImport } from './routes/dashboard'
-import { Route as ForexRouteImport } from './routes/forex'
+import { Route as AppRouteImport } from './routes/_app'
 import { Route as ForgotRouteImport } from './routes/forgot'
-import { Route as GoldRouteImport } from './routes/gold'
-import { Route as HelpRouteImport } from './routes/help'
-import { Route as HoldingsRouteImport } from './routes/holdings'
-import { Route as IdeasRouteImport } from './routes/ideas'
-import { Route as InboxRouteImport } from './routes/inbox'
-import { Route as IntelRouteImport } from './routes/intel'
-import { Route as JournalRouteImport } from './routes/journal'
-import { Route as LabRouteImport } from './routes/lab'
 import { Route as LegalRouteImport } from './routes/legal'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as MarketsRouteImport } from './routes/markets'
-import { Route as MetalsRouteImport } from './routes/metals'
-import { Route as MtfRouteImport } from './routes/mtf'
-import { Route as NewsRouteImport } from './routes/news'
-import { Route as OrdersRouteImport } from './routes/orders'
-import { Route as PlanRouteImport } from './routes/plan'
-import { Route as PreferencesRouteImport } from './routes/preferences'
-import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RegisterRouteImport } from './routes/register'
-import { Route as ReportRouteImport } from './routes/report'
-import { Route as RiskRouteImport } from './routes/risk'
-import { Route as ScannerRouteImport } from './routes/scanner'
-import { Route as ScreenerRouteImport } from './routes/screener'
 import { Route as SetupRouteImport } from './routes/setup'
-import { Route as SilverRouteImport } from './routes/silver'
-import { Route as WalletRouteImport } from './routes/wallet'
-import { Route as WatchlistRouteImport } from './routes/watchlist'
 import { Route as WelcomeRouteImport } from './routes/welcome'
-import { Route as WorkspaceRouteImport } from './routes/workspace'
-import { Route as TradeSymbolRouteImport } from './routes/trade.$symbol'
+import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppAdminRouteImport } from './routes/_app/admin'
+import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
+import { Route as AppAnalysisRouteImport } from './routes/_app/analysis'
+import { Route as AppCalendarRouteImport } from './routes/_app/calendar'
+import { Route as AppCommunityRouteImport } from './routes/_app/community'
+import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
+import { Route as AppForexRouteImport } from './routes/_app/forex'
+import { Route as AppGoldRouteImport } from './routes/_app/gold'
+import { Route as AppHelpRouteImport } from './routes/_app/help'
+import { Route as AppHoldingsRouteImport } from './routes/_app/holdings'
+import { Route as AppIdeasRouteImport } from './routes/_app/ideas'
+import { Route as AppInboxRouteImport } from './routes/_app/inbox'
+import { Route as AppIntelRouteImport } from './routes/_app/intel'
+import { Route as AppJournalRouteImport } from './routes/_app/journal'
+import { Route as AppLabRouteImport } from './routes/_app/lab'
+import { Route as AppMarketsRouteImport } from './routes/_app/markets'
+import { Route as AppMetalsRouteImport } from './routes/_app/metals'
+import { Route as AppMtfRouteImport } from './routes/_app/mtf'
+import { Route as AppNewsRouteImport } from './routes/_app/news'
+import { Route as AppOrdersRouteImport } from './routes/_app/orders'
+import { Route as AppPlanRouteImport } from './routes/_app/plan'
+import { Route as AppPreferencesRouteImport } from './routes/_app/preferences'
+import { Route as AppProfileRouteImport } from './routes/_app/profile'
+import { Route as AppReportRouteImport } from './routes/_app/report'
+import { Route as AppRiskRouteImport } from './routes/_app/risk'
+import { Route as AppScannerRouteImport } from './routes/_app/scanner'
+import { Route as AppScreenerRouteImport } from './routes/_app/screener'
+import { Route as AppSilverRouteImport } from './routes/_app/silver'
+import { Route as AppWalletRouteImport } from './routes/_app/wallet'
+import { Route as AppWatchlistRouteImport } from './routes/_app/watchlist'
+import { Route as AppWorkspaceRouteImport } from './routes/_app/workspace'
+import { Route as AppTradeSymbolRouteImport } from './routes/_app/trade.$symbol'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminRoute = AdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AlertsRoute = AlertsRouteImport.update({
-  id: '/alerts',
-  path: '/alerts',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AnalysisRoute = AnalysisRouteImport.update({
-  id: '/analysis',
-  path: '/analysis',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CalendarRoute = CalendarRouteImport.update({
-  id: '/calendar',
-  path: '/calendar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CommunityRoute = CommunityRouteImport.update({
-  id: '/community',
-  path: '/community',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DashboardRoute = DashboardRouteImport.update({
-  id: '/dashboard',
-  path: '/dashboard',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ForexRoute = ForexRouteImport.update({
-  id: '/forex',
-  path: '/forex',
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ForgotRoute = ForgotRouteImport.update({
   id: '/forgot',
   path: '/forgot',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const GoldRoute = GoldRouteImport.update({
-  id: '/gold',
-  path: '/gold',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HelpRoute = HelpRouteImport.update({
-  id: '/help',
-  path: '/help',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const HoldingsRoute = HoldingsRouteImport.update({
-  id: '/holdings',
-  path: '/holdings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const IdeasRoute = IdeasRouteImport.update({
-  id: '/ideas',
-  path: '/ideas',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InboxRoute = InboxRouteImport.update({
-  id: '/inbox',
-  path: '/inbox',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const IntelRoute = IntelRouteImport.update({
-  id: '/intel',
-  path: '/intel',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const JournalRoute = JournalRouteImport.update({
-  id: '/journal',
-  path: '/journal',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const LabRoute = LabRouteImport.update({
-  id: '/lab',
-  path: '/lab',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LegalRoute = LegalRouteImport.update({
@@ -145,69 +70,9 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const MarketsRoute = MarketsRouteImport.update({
-  id: '/markets',
-  path: '/markets',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const MetalsRoute = MetalsRouteImport.update({
-  id: '/metals',
-  path: '/metals',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const MtfRoute = MtfRouteImport.update({
-  id: '/mtf',
-  path: '/mtf',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const NewsRoute = NewsRouteImport.update({
-  id: '/news',
-  path: '/news',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OrdersRoute = OrdersRouteImport.update({
-  id: '/orders',
-  path: '/orders',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PlanRoute = PlanRouteImport.update({
-  id: '/plan',
-  path: '/plan',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PreferencesRoute = PreferencesRouteImport.update({
-  id: '/preferences',
-  path: '/preferences',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ProfileRoute = ProfileRouteImport.update({
-  id: '/profile',
-  path: '/profile',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ReportRoute = ReportRouteImport.update({
-  id: '/report',
-  path: '/report',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RiskRoute = RiskRouteImport.update({
-  id: '/risk',
-  path: '/risk',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ScannerRoute = ScannerRouteImport.update({
-  id: '/scanner',
-  path: '/scanner',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ScreenerRoute = ScreenerRouteImport.update({
-  id: '/screener',
-  path: '/screener',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
@@ -215,35 +80,175 @@ const SetupRoute = SetupRouteImport.update({
   path: '/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SilverRoute = SilverRouteImport.update({
-  id: '/silver',
-  path: '/silver',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WalletRoute = WalletRouteImport.update({
-  id: '/wallet',
-  path: '/wallet',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WatchlistRoute = WatchlistRouteImport.update({
-  id: '/watchlist',
-  path: '/watchlist',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const WelcomeRoute = WelcomeRouteImport.update({
   id: '/welcome',
   path: '/welcome',
   getParentRoute: () => rootRouteImport,
 } as any)
-const WorkspaceRoute = WorkspaceRouteImport.update({
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAdminRoute = AppAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAlertsRoute = AppAlertsRouteImport.update({
+  id: '/alerts',
+  path: '/alerts',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAnalysisRoute = AppAnalysisRouteImport.update({
+  id: '/analysis',
+  path: '/analysis',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCalendarRoute = AppCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCommunityRoute = AppCommunityRouteImport.update({
+  id: '/community',
+  path: '/community',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDashboardRoute = AppDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppForexRoute = AppForexRouteImport.update({
+  id: '/forex',
+  path: '/forex',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGoldRoute = AppGoldRouteImport.update({
+  id: '/gold',
+  path: '/gold',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHelpRoute = AppHelpRouteImport.update({
+  id: '/help',
+  path: '/help',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppHoldingsRoute = AppHoldingsRouteImport.update({
+  id: '/holdings',
+  path: '/holdings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppIdeasRoute = AppIdeasRouteImport.update({
+  id: '/ideas',
+  path: '/ideas',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInboxRoute = AppInboxRouteImport.update({
+  id: '/inbox',
+  path: '/inbox',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppIntelRoute = AppIntelRouteImport.update({
+  id: '/intel',
+  path: '/intel',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppJournalRoute = AppJournalRouteImport.update({
+  id: '/journal',
+  path: '/journal',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLabRoute = AppLabRouteImport.update({
+  id: '/lab',
+  path: '/lab',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMarketsRoute = AppMarketsRouteImport.update({
+  id: '/markets',
+  path: '/markets',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMetalsRoute = AppMetalsRouteImport.update({
+  id: '/metals',
+  path: '/metals',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMtfRoute = AppMtfRouteImport.update({
+  id: '/mtf',
+  path: '/mtf',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNewsRoute = AppNewsRouteImport.update({
+  id: '/news',
+  path: '/news',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOrdersRoute = AppOrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPlanRoute = AppPlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPreferencesRoute = AppPreferencesRouteImport.update({
+  id: '/preferences',
+  path: '/preferences',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProfileRoute = AppProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppReportRoute = AppReportRouteImport.update({
+  id: '/report',
+  path: '/report',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppRiskRoute = AppRiskRouteImport.update({
+  id: '/risk',
+  path: '/risk',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppScannerRoute = AppScannerRouteImport.update({
+  id: '/scanner',
+  path: '/scanner',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppScreenerRoute = AppScreenerRouteImport.update({
+  id: '/screener',
+  path: '/screener',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSilverRoute = AppSilverRouteImport.update({
+  id: '/silver',
+  path: '/silver',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWalletRoute = AppWalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWatchlistRoute = AppWatchlistRouteImport.update({
+  id: '/watchlist',
+  path: '/watchlist',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppWorkspaceRoute = AppWorkspaceRouteImport.update({
   id: '/workspace',
   path: '/workspace',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const TradeSymbolRoute = TradeSymbolRouteImport.update({
+const AppTradeSymbolRoute = AppTradeSymbolRouteImport.update({
   id: '/trade/$symbol',
   path: '/trade/$symbol',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
@@ -252,136 +257,143 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/admin': typeof AdminRoute
-  '/alerts': typeof AlertsRoute
-  '/analysis': typeof AnalysisRoute
-  '/calendar': typeof CalendarRoute
-  '/community': typeof CommunityRoute
-  '/dashboard': typeof DashboardRoute
-  '/forex': typeof ForexRoute
+  '/': typeof AppIndexRoute
   '/forgot': typeof ForgotRoute
-  '/gold': typeof GoldRoute
-  '/help': typeof HelpRoute
-  '/holdings': typeof HoldingsRoute
-  '/ideas': typeof IdeasRoute
-  '/inbox': typeof InboxRoute
-  '/intel': typeof IntelRoute
-  '/journal': typeof JournalRoute
-  '/lab': typeof LabRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
-  '/markets': typeof MarketsRoute
-  '/metals': typeof MetalsRoute
-  '/mtf': typeof MtfRoute
-  '/news': typeof NewsRoute
-  '/orders': typeof OrdersRoute
-  '/plan': typeof PlanRoute
-  '/preferences': typeof PreferencesRoute
-  '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
-  '/report': typeof ReportRoute
-  '/risk': typeof RiskRoute
-  '/scanner': typeof ScannerRoute
-  '/screener': typeof ScreenerRoute
   '/setup': typeof SetupRoute
-  '/silver': typeof SilverRoute
-  '/wallet': typeof WalletRoute
-  '/watchlist': typeof WatchlistRoute
   '/welcome': typeof WelcomeRoute
-  '/workspace': typeof WorkspaceRoute
-  '/trade/$symbol': typeof TradeSymbolRoute
+  '/admin': typeof AppAdminRoute
+  '/alerts': typeof AppAlertsRoute
+  '/analysis': typeof AppAnalysisRoute
+  '/calendar': typeof AppCalendarRoute
+  '/community': typeof AppCommunityRoute
+  '/dashboard': typeof AppDashboardRoute
+  '/forex': typeof AppForexRoute
+  '/gold': typeof AppGoldRoute
+  '/help': typeof AppHelpRoute
+  '/holdings': typeof AppHoldingsRoute
+  '/ideas': typeof AppIdeasRoute
+  '/inbox': typeof AppInboxRoute
+  '/intel': typeof AppIntelRoute
+  '/journal': typeof AppJournalRoute
+  '/lab': typeof AppLabRoute
+  '/markets': typeof AppMarketsRoute
+  '/metals': typeof AppMetalsRoute
+  '/mtf': typeof AppMtfRoute
+  '/news': typeof AppNewsRoute
+  '/orders': typeof AppOrdersRoute
+  '/plan': typeof AppPlanRoute
+  '/preferences': typeof AppPreferencesRoute
+  '/profile': typeof AppProfileRoute
+  '/report': typeof AppReportRoute
+  '/risk': typeof AppRiskRoute
+  '/scanner': typeof AppScannerRoute
+  '/screener': typeof AppScreenerRoute
+  '/silver': typeof AppSilverRoute
+  '/wallet': typeof AppWalletRoute
+  '/watchlist': typeof AppWatchlistRoute
+  '/workspace': typeof AppWorkspaceRoute
+  '/trade/$symbol': typeof AppTradeSymbolRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/admin': typeof AdminRoute
-  '/alerts': typeof AlertsRoute
-  '/analysis': typeof AnalysisRoute
-  '/calendar': typeof CalendarRoute
-  '/community': typeof CommunityRoute
-  '/dashboard': typeof DashboardRoute
-  '/forex': typeof ForexRoute
   '/forgot': typeof ForgotRoute
-  '/gold': typeof GoldRoute
-  '/help': typeof HelpRoute
-  '/holdings': typeof HoldingsRoute
-  '/ideas': typeof IdeasRoute
-  '/inbox': typeof InboxRoute
-  '/intel': typeof IntelRoute
-  '/journal': typeof JournalRoute
-  '/lab': typeof LabRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
-  '/markets': typeof MarketsRoute
-  '/metals': typeof MetalsRoute
-  '/mtf': typeof MtfRoute
-  '/news': typeof NewsRoute
-  '/orders': typeof OrdersRoute
-  '/plan': typeof PlanRoute
-  '/preferences': typeof PreferencesRoute
-  '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
-  '/report': typeof ReportRoute
-  '/risk': typeof RiskRoute
-  '/scanner': typeof ScannerRoute
-  '/screener': typeof ScreenerRoute
   '/setup': typeof SetupRoute
-  '/silver': typeof SilverRoute
-  '/wallet': typeof WalletRoute
-  '/watchlist': typeof WatchlistRoute
   '/welcome': typeof WelcomeRoute
-  '/workspace': typeof WorkspaceRoute
-  '/trade/$symbol': typeof TradeSymbolRoute
+  '/admin': typeof AppAdminRoute
+  '/alerts': typeof AppAlertsRoute
+  '/analysis': typeof AppAnalysisRoute
+  '/calendar': typeof AppCalendarRoute
+  '/community': typeof AppCommunityRoute
+  '/dashboard': typeof AppDashboardRoute
+  '/forex': typeof AppForexRoute
+  '/gold': typeof AppGoldRoute
+  '/help': typeof AppHelpRoute
+  '/holdings': typeof AppHoldingsRoute
+  '/ideas': typeof AppIdeasRoute
+  '/inbox': typeof AppInboxRoute
+  '/intel': typeof AppIntelRoute
+  '/journal': typeof AppJournalRoute
+  '/lab': typeof AppLabRoute
+  '/markets': typeof AppMarketsRoute
+  '/metals': typeof AppMetalsRoute
+  '/mtf': typeof AppMtfRoute
+  '/news': typeof AppNewsRoute
+  '/orders': typeof AppOrdersRoute
+  '/plan': typeof AppPlanRoute
+  '/preferences': typeof AppPreferencesRoute
+  '/profile': typeof AppProfileRoute
+  '/report': typeof AppReportRoute
+  '/risk': typeof AppRiskRoute
+  '/scanner': typeof AppScannerRoute
+  '/screener': typeof AppScreenerRoute
+  '/silver': typeof AppSilverRoute
+  '/wallet': typeof AppWalletRoute
+  '/watchlist': typeof AppWatchlistRoute
+  '/workspace': typeof AppWorkspaceRoute
+  '/': typeof AppIndexRoute
+  '/trade/$symbol': typeof AppTradeSymbolRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/admin': typeof AdminRoute
-  '/alerts': typeof AlertsRoute
-  '/analysis': typeof AnalysisRoute
-  '/calendar': typeof CalendarRoute
-  '/community': typeof CommunityRoute
-  '/dashboard': typeof DashboardRoute
-  '/forex': typeof ForexRoute
+  '/_app': typeof AppRouteWithChildren
   '/forgot': typeof ForgotRoute
-  '/gold': typeof GoldRoute
-  '/help': typeof HelpRoute
-  '/holdings': typeof HoldingsRoute
-  '/ideas': typeof IdeasRoute
-  '/inbox': typeof InboxRoute
-  '/intel': typeof IntelRoute
-  '/journal': typeof JournalRoute
-  '/lab': typeof LabRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
-  '/markets': typeof MarketsRoute
-  '/metals': typeof MetalsRoute
-  '/mtf': typeof MtfRoute
-  '/news': typeof NewsRoute
-  '/orders': typeof OrdersRoute
-  '/plan': typeof PlanRoute
-  '/preferences': typeof PreferencesRoute
-  '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
-  '/report': typeof ReportRoute
-  '/risk': typeof RiskRoute
-  '/scanner': typeof ScannerRoute
-  '/screener': typeof ScreenerRoute
   '/setup': typeof SetupRoute
-  '/silver': typeof SilverRoute
-  '/wallet': typeof WalletRoute
-  '/watchlist': typeof WatchlistRoute
   '/welcome': typeof WelcomeRoute
-  '/workspace': typeof WorkspaceRoute
-  '/trade/$symbol': typeof TradeSymbolRoute
+  '/_app/admin': typeof AppAdminRoute
+  '/_app/alerts': typeof AppAlertsRoute
+  '/_app/analysis': typeof AppAnalysisRoute
+  '/_app/calendar': typeof AppCalendarRoute
+  '/_app/community': typeof AppCommunityRoute
+  '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/forex': typeof AppForexRoute
+  '/_app/gold': typeof AppGoldRoute
+  '/_app/help': typeof AppHelpRoute
+  '/_app/holdings': typeof AppHoldingsRoute
+  '/_app/ideas': typeof AppIdeasRoute
+  '/_app/inbox': typeof AppInboxRoute
+  '/_app/intel': typeof AppIntelRoute
+  '/_app/journal': typeof AppJournalRoute
+  '/_app/lab': typeof AppLabRoute
+  '/_app/markets': typeof AppMarketsRoute
+  '/_app/metals': typeof AppMetalsRoute
+  '/_app/mtf': typeof AppMtfRoute
+  '/_app/news': typeof AppNewsRoute
+  '/_app/orders': typeof AppOrdersRoute
+  '/_app/plan': typeof AppPlanRoute
+  '/_app/preferences': typeof AppPreferencesRoute
+  '/_app/profile': typeof AppProfileRoute
+  '/_app/report': typeof AppReportRoute
+  '/_app/risk': typeof AppRiskRoute
+  '/_app/scanner': typeof AppScannerRoute
+  '/_app/screener': typeof AppScreenerRoute
+  '/_app/silver': typeof AppSilverRoute
+  '/_app/wallet': typeof AppWalletRoute
+  '/_app/watchlist': typeof AppWatchlistRoute
+  '/_app/workspace': typeof AppWorkspaceRoute
+  '/_app/': typeof AppIndexRoute
+  '/_app/trade/$symbol': typeof AppTradeSymbolRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/forgot'
+    | '/legal'
+    | '/login'
+    | '/register'
+    | '/setup'
+    | '/welcome'
     | '/admin'
     | '/alerts'
     | '/analysis'
@@ -389,7 +401,6 @@ export interface FileRouteTypes {
     | '/community'
     | '/dashboard'
     | '/forex'
-    | '/forgot'
     | '/gold'
     | '/help'
     | '/holdings'
@@ -398,8 +409,6 @@ export interface FileRouteTypes {
     | '/intel'
     | '/journal'
     | '/lab'
-    | '/legal'
-    | '/login'
     | '/markets'
     | '/metals'
     | '/mtf'
@@ -408,22 +417,24 @@ export interface FileRouteTypes {
     | '/plan'
     | '/preferences'
     | '/profile'
-    | '/register'
     | '/report'
     | '/risk'
     | '/scanner'
     | '/screener'
-    | '/setup'
     | '/silver'
     | '/wallet'
     | '/watchlist'
-    | '/welcome'
     | '/workspace'
     | '/trade/$symbol'
     | '/api/auth/$'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
+    | '/forgot'
+    | '/legal'
+    | '/login'
+    | '/register'
+    | '/setup'
+    | '/welcome'
     | '/admin'
     | '/alerts'
     | '/analysis'
@@ -431,7 +442,6 @@ export interface FileRouteTypes {
     | '/community'
     | '/dashboard'
     | '/forex'
-    | '/forgot'
     | '/gold'
     | '/help'
     | '/holdings'
@@ -440,8 +450,6 @@ export interface FileRouteTypes {
     | '/intel'
     | '/journal'
     | '/lab'
-    | '/legal'
-    | '/login'
     | '/markets'
     | '/metals'
     | '/mtf'
@@ -450,162 +458,80 @@ export interface FileRouteTypes {
     | '/plan'
     | '/preferences'
     | '/profile'
-    | '/register'
     | '/report'
     | '/risk'
     | '/scanner'
     | '/screener'
-    | '/setup'
     | '/silver'
     | '/wallet'
     | '/watchlist'
-    | '/welcome'
     | '/workspace'
+    | '/'
     | '/trade/$symbol'
     | '/api/auth/$'
   id:
     | '__root__'
-    | '/'
-    | '/admin'
-    | '/alerts'
-    | '/analysis'
-    | '/calendar'
-    | '/community'
-    | '/dashboard'
-    | '/forex'
+    | '/_app'
     | '/forgot'
-    | '/gold'
-    | '/help'
-    | '/holdings'
-    | '/ideas'
-    | '/inbox'
-    | '/intel'
-    | '/journal'
-    | '/lab'
     | '/legal'
     | '/login'
-    | '/markets'
-    | '/metals'
-    | '/mtf'
-    | '/news'
-    | '/orders'
-    | '/plan'
-    | '/preferences'
-    | '/profile'
     | '/register'
-    | '/report'
-    | '/risk'
-    | '/scanner'
-    | '/screener'
     | '/setup'
-    | '/silver'
-    | '/wallet'
-    | '/watchlist'
     | '/welcome'
-    | '/workspace'
-    | '/trade/$symbol'
+    | '/_app/admin'
+    | '/_app/alerts'
+    | '/_app/analysis'
+    | '/_app/calendar'
+    | '/_app/community'
+    | '/_app/dashboard'
+    | '/_app/forex'
+    | '/_app/gold'
+    | '/_app/help'
+    | '/_app/holdings'
+    | '/_app/ideas'
+    | '/_app/inbox'
+    | '/_app/intel'
+    | '/_app/journal'
+    | '/_app/lab'
+    | '/_app/markets'
+    | '/_app/metals'
+    | '/_app/mtf'
+    | '/_app/news'
+    | '/_app/orders'
+    | '/_app/plan'
+    | '/_app/preferences'
+    | '/_app/profile'
+    | '/_app/report'
+    | '/_app/risk'
+    | '/_app/scanner'
+    | '/_app/screener'
+    | '/_app/silver'
+    | '/_app/wallet'
+    | '/_app/watchlist'
+    | '/_app/workspace'
+    | '/_app/'
+    | '/_app/trade/$symbol'
     | '/api/auth/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  IndexRoute: typeof IndexRoute
-  AdminRoute: typeof AdminRoute
-  AlertsRoute: typeof AlertsRoute
-  AnalysisRoute: typeof AnalysisRoute
-  CalendarRoute: typeof CalendarRoute
-  CommunityRoute: typeof CommunityRoute
-  DashboardRoute: typeof DashboardRoute
-  ForexRoute: typeof ForexRoute
+  AppRoute: typeof AppRouteWithChildren
   ForgotRoute: typeof ForgotRoute
-  GoldRoute: typeof GoldRoute
-  HelpRoute: typeof HelpRoute
-  HoldingsRoute: typeof HoldingsRoute
-  IdeasRoute: typeof IdeasRoute
-  InboxRoute: typeof InboxRoute
-  IntelRoute: typeof IntelRoute
-  JournalRoute: typeof JournalRoute
-  LabRoute: typeof LabRoute
   LegalRoute: typeof LegalRoute
   LoginRoute: typeof LoginRoute
-  MarketsRoute: typeof MarketsRoute
-  MetalsRoute: typeof MetalsRoute
-  MtfRoute: typeof MtfRoute
-  NewsRoute: typeof NewsRoute
-  OrdersRoute: typeof OrdersRoute
-  PlanRoute: typeof PlanRoute
-  PreferencesRoute: typeof PreferencesRoute
-  ProfileRoute: typeof ProfileRoute
   RegisterRoute: typeof RegisterRoute
-  ReportRoute: typeof ReportRoute
-  RiskRoute: typeof RiskRoute
-  ScannerRoute: typeof ScannerRoute
-  ScreenerRoute: typeof ScreenerRoute
   SetupRoute: typeof SetupRoute
-  SilverRoute: typeof SilverRoute
-  WalletRoute: typeof WalletRoute
-  WatchlistRoute: typeof WatchlistRoute
   WelcomeRoute: typeof WelcomeRoute
-  WorkspaceRoute: typeof WorkspaceRoute
-  TradeSymbolRoute: typeof TradeSymbolRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
+    '/_app': {
+      id: '/_app'
+      path: ''
       fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin': {
-      id: '/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AdminRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/alerts': {
-      id: '/alerts'
-      path: '/alerts'
-      fullPath: '/alerts'
-      preLoaderRoute: typeof AlertsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/analysis': {
-      id: '/analysis'
-      path: '/analysis'
-      fullPath: '/analysis'
-      preLoaderRoute: typeof AnalysisRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/calendar': {
-      id: '/calendar'
-      path: '/calendar'
-      fullPath: '/calendar'
-      preLoaderRoute: typeof CalendarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/community': {
-      id: '/community'
-      path: '/community'
-      fullPath: '/community'
-      preLoaderRoute: typeof CommunityRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/dashboard': {
-      id: '/dashboard'
-      path: '/dashboard'
-      fullPath: '/dashboard'
-      preLoaderRoute: typeof DashboardRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/forex': {
-      id: '/forex'
-      path: '/forex'
-      fullPath: '/forex'
-      preLoaderRoute: typeof ForexRouteImport
+      preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forgot': {
@@ -613,62 +539,6 @@ declare module '@tanstack/react-router' {
       path: '/forgot'
       fullPath: '/forgot'
       preLoaderRoute: typeof ForgotRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/gold': {
-      id: '/gold'
-      path: '/gold'
-      fullPath: '/gold'
-      preLoaderRoute: typeof GoldRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/help': {
-      id: '/help'
-      path: '/help'
-      fullPath: '/help'
-      preLoaderRoute: typeof HelpRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/holdings': {
-      id: '/holdings'
-      path: '/holdings'
-      fullPath: '/holdings'
-      preLoaderRoute: typeof HoldingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/ideas': {
-      id: '/ideas'
-      path: '/ideas'
-      fullPath: '/ideas'
-      preLoaderRoute: typeof IdeasRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/inbox': {
-      id: '/inbox'
-      path: '/inbox'
-      fullPath: '/inbox'
-      preLoaderRoute: typeof InboxRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/intel': {
-      id: '/intel'
-      path: '/intel'
-      fullPath: '/intel'
-      preLoaderRoute: typeof IntelRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/journal': {
-      id: '/journal'
-      path: '/journal'
-      fullPath: '/journal'
-      preLoaderRoute: typeof JournalRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/lab': {
-      id: '/lab'
-      path: '/lab'
-      fullPath: '/lab'
-      preLoaderRoute: typeof LabRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/legal': {
@@ -685,95 +555,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/markets': {
-      id: '/markets'
-      path: '/markets'
-      fullPath: '/markets'
-      preLoaderRoute: typeof MarketsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/metals': {
-      id: '/metals'
-      path: '/metals'
-      fullPath: '/metals'
-      preLoaderRoute: typeof MetalsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/mtf': {
-      id: '/mtf'
-      path: '/mtf'
-      fullPath: '/mtf'
-      preLoaderRoute: typeof MtfRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/news': {
-      id: '/news'
-      path: '/news'
-      fullPath: '/news'
-      preLoaderRoute: typeof NewsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/orders': {
-      id: '/orders'
-      path: '/orders'
-      fullPath: '/orders'
-      preLoaderRoute: typeof OrdersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/plan': {
-      id: '/plan'
-      path: '/plan'
-      fullPath: '/plan'
-      preLoaderRoute: typeof PlanRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/preferences': {
-      id: '/preferences'
-      path: '/preferences'
-      fullPath: '/preferences'
-      preLoaderRoute: typeof PreferencesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/profile': {
-      id: '/profile'
-      path: '/profile'
-      fullPath: '/profile'
-      preLoaderRoute: typeof ProfileRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/register': {
       id: '/register'
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof RegisterRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/report': {
-      id: '/report'
-      path: '/report'
-      fullPath: '/report'
-      preLoaderRoute: typeof ReportRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/risk': {
-      id: '/risk'
-      path: '/risk'
-      fullPath: '/risk'
-      preLoaderRoute: typeof RiskRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/scanner': {
-      id: '/scanner'
-      path: '/scanner'
-      fullPath: '/scanner'
-      preLoaderRoute: typeof ScannerRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/screener': {
-      id: '/screener'
-      path: '/screener'
-      fullPath: '/screener'
-      preLoaderRoute: typeof ScreenerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/setup': {
@@ -783,27 +569,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SetupRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/silver': {
-      id: '/silver'
-      path: '/silver'
-      fullPath: '/silver'
-      preLoaderRoute: typeof SilverRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/wallet': {
-      id: '/wallet'
-      path: '/wallet'
-      fullPath: '/wallet'
-      preLoaderRoute: typeof WalletRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/watchlist': {
-      id: '/watchlist'
-      path: '/watchlist'
-      fullPath: '/watchlist'
-      preLoaderRoute: typeof WatchlistRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/welcome': {
       id: '/welcome'
       path: '/welcome'
@@ -811,19 +576,236 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WelcomeRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/workspace': {
-      id: '/workspace'
+    '/_app/': {
+      id: '/_app/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/admin': {
+      id: '/_app/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AppAdminRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/alerts': {
+      id: '/_app/alerts'
+      path: '/alerts'
+      fullPath: '/alerts'
+      preLoaderRoute: typeof AppAlertsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/analysis': {
+      id: '/_app/analysis'
+      path: '/analysis'
+      fullPath: '/analysis'
+      preLoaderRoute: typeof AppAnalysisRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/calendar': {
+      id: '/_app/calendar'
+      path: '/calendar'
+      fullPath: '/calendar'
+      preLoaderRoute: typeof AppCalendarRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/community': {
+      id: '/_app/community'
+      path: '/community'
+      fullPath: '/community'
+      preLoaderRoute: typeof AppCommunityRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/dashboard': {
+      id: '/_app/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/forex': {
+      id: '/_app/forex'
+      path: '/forex'
+      fullPath: '/forex'
+      preLoaderRoute: typeof AppForexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/gold': {
+      id: '/_app/gold'
+      path: '/gold'
+      fullPath: '/gold'
+      preLoaderRoute: typeof AppGoldRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/help': {
+      id: '/_app/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof AppHelpRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/holdings': {
+      id: '/_app/holdings'
+      path: '/holdings'
+      fullPath: '/holdings'
+      preLoaderRoute: typeof AppHoldingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/ideas': {
+      id: '/_app/ideas'
+      path: '/ideas'
+      fullPath: '/ideas'
+      preLoaderRoute: typeof AppIdeasRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/inbox': {
+      id: '/_app/inbox'
+      path: '/inbox'
+      fullPath: '/inbox'
+      preLoaderRoute: typeof AppInboxRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/intel': {
+      id: '/_app/intel'
+      path: '/intel'
+      fullPath: '/intel'
+      preLoaderRoute: typeof AppIntelRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/journal': {
+      id: '/_app/journal'
+      path: '/journal'
+      fullPath: '/journal'
+      preLoaderRoute: typeof AppJournalRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/lab': {
+      id: '/_app/lab'
+      path: '/lab'
+      fullPath: '/lab'
+      preLoaderRoute: typeof AppLabRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/markets': {
+      id: '/_app/markets'
+      path: '/markets'
+      fullPath: '/markets'
+      preLoaderRoute: typeof AppMarketsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/metals': {
+      id: '/_app/metals'
+      path: '/metals'
+      fullPath: '/metals'
+      preLoaderRoute: typeof AppMetalsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/mtf': {
+      id: '/_app/mtf'
+      path: '/mtf'
+      fullPath: '/mtf'
+      preLoaderRoute: typeof AppMtfRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/news': {
+      id: '/_app/news'
+      path: '/news'
+      fullPath: '/news'
+      preLoaderRoute: typeof AppNewsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/orders': {
+      id: '/_app/orders'
+      path: '/orders'
+      fullPath: '/orders'
+      preLoaderRoute: typeof AppOrdersRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/plan': {
+      id: '/_app/plan'
+      path: '/plan'
+      fullPath: '/plan'
+      preLoaderRoute: typeof AppPlanRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/preferences': {
+      id: '/_app/preferences'
+      path: '/preferences'
+      fullPath: '/preferences'
+      preLoaderRoute: typeof AppPreferencesRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/profile': {
+      id: '/_app/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof AppProfileRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/report': {
+      id: '/_app/report'
+      path: '/report'
+      fullPath: '/report'
+      preLoaderRoute: typeof AppReportRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/risk': {
+      id: '/_app/risk'
+      path: '/risk'
+      fullPath: '/risk'
+      preLoaderRoute: typeof AppRiskRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/scanner': {
+      id: '/_app/scanner'
+      path: '/scanner'
+      fullPath: '/scanner'
+      preLoaderRoute: typeof AppScannerRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/screener': {
+      id: '/_app/screener'
+      path: '/screener'
+      fullPath: '/screener'
+      preLoaderRoute: typeof AppScreenerRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/silver': {
+      id: '/_app/silver'
+      path: '/silver'
+      fullPath: '/silver'
+      preLoaderRoute: typeof AppSilverRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/wallet': {
+      id: '/_app/wallet'
+      path: '/wallet'
+      fullPath: '/wallet'
+      preLoaderRoute: typeof AppWalletRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/watchlist': {
+      id: '/_app/watchlist'
+      path: '/watchlist'
+      fullPath: '/watchlist'
+      preLoaderRoute: typeof AppWatchlistRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/workspace': {
+      id: '/_app/workspace'
       path: '/workspace'
       fullPath: '/workspace'
-      preLoaderRoute: typeof WorkspaceRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppWorkspaceRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/trade/$symbol': {
-      id: '/trade/$symbol'
+    '/_app/trade/$symbol': {
+      id: '/_app/trade/$symbol'
       path: '/trade/$symbol'
       fullPath: '/trade/$symbol'
-      preLoaderRoute: typeof TradeSymbolRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppTradeSymbolRouteImport
+      parentRoute: typeof AppRoute
     }
     '/api/auth/$': {
       id: '/api/auth/$'
@@ -835,46 +817,88 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppRouteChildren {
+  AppAdminRoute: typeof AppAdminRoute
+  AppAlertsRoute: typeof AppAlertsRoute
+  AppAnalysisRoute: typeof AppAnalysisRoute
+  AppCalendarRoute: typeof AppCalendarRoute
+  AppCommunityRoute: typeof AppCommunityRoute
+  AppDashboardRoute: typeof AppDashboardRoute
+  AppForexRoute: typeof AppForexRoute
+  AppGoldRoute: typeof AppGoldRoute
+  AppHelpRoute: typeof AppHelpRoute
+  AppHoldingsRoute: typeof AppHoldingsRoute
+  AppIdeasRoute: typeof AppIdeasRoute
+  AppInboxRoute: typeof AppInboxRoute
+  AppIntelRoute: typeof AppIntelRoute
+  AppJournalRoute: typeof AppJournalRoute
+  AppLabRoute: typeof AppLabRoute
+  AppMarketsRoute: typeof AppMarketsRoute
+  AppMetalsRoute: typeof AppMetalsRoute
+  AppMtfRoute: typeof AppMtfRoute
+  AppNewsRoute: typeof AppNewsRoute
+  AppOrdersRoute: typeof AppOrdersRoute
+  AppPlanRoute: typeof AppPlanRoute
+  AppPreferencesRoute: typeof AppPreferencesRoute
+  AppProfileRoute: typeof AppProfileRoute
+  AppReportRoute: typeof AppReportRoute
+  AppRiskRoute: typeof AppRiskRoute
+  AppScannerRoute: typeof AppScannerRoute
+  AppScreenerRoute: typeof AppScreenerRoute
+  AppSilverRoute: typeof AppSilverRoute
+  AppWalletRoute: typeof AppWalletRoute
+  AppWatchlistRoute: typeof AppWatchlistRoute
+  AppWorkspaceRoute: typeof AppWorkspaceRoute
+  AppIndexRoute: typeof AppIndexRoute
+  AppTradeSymbolRoute: typeof AppTradeSymbolRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppAdminRoute: AppAdminRoute,
+  AppAlertsRoute: AppAlertsRoute,
+  AppAnalysisRoute: AppAnalysisRoute,
+  AppCalendarRoute: AppCalendarRoute,
+  AppCommunityRoute: AppCommunityRoute,
+  AppDashboardRoute: AppDashboardRoute,
+  AppForexRoute: AppForexRoute,
+  AppGoldRoute: AppGoldRoute,
+  AppHelpRoute: AppHelpRoute,
+  AppHoldingsRoute: AppHoldingsRoute,
+  AppIdeasRoute: AppIdeasRoute,
+  AppInboxRoute: AppInboxRoute,
+  AppIntelRoute: AppIntelRoute,
+  AppJournalRoute: AppJournalRoute,
+  AppLabRoute: AppLabRoute,
+  AppMarketsRoute: AppMarketsRoute,
+  AppMetalsRoute: AppMetalsRoute,
+  AppMtfRoute: AppMtfRoute,
+  AppNewsRoute: AppNewsRoute,
+  AppOrdersRoute: AppOrdersRoute,
+  AppPlanRoute: AppPlanRoute,
+  AppPreferencesRoute: AppPreferencesRoute,
+  AppProfileRoute: AppProfileRoute,
+  AppReportRoute: AppReportRoute,
+  AppRiskRoute: AppRiskRoute,
+  AppScannerRoute: AppScannerRoute,
+  AppScreenerRoute: AppScreenerRoute,
+  AppSilverRoute: AppSilverRoute,
+  AppWalletRoute: AppWalletRoute,
+  AppWatchlistRoute: AppWatchlistRoute,
+  AppWorkspaceRoute: AppWorkspaceRoute,
+  AppIndexRoute: AppIndexRoute,
+  AppTradeSymbolRoute: AppTradeSymbolRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
-  IndexRoute: IndexRoute,
-  AdminRoute: AdminRoute,
-  AlertsRoute: AlertsRoute,
-  AnalysisRoute: AnalysisRoute,
-  CalendarRoute: CalendarRoute,
-  CommunityRoute: CommunityRoute,
-  DashboardRoute: DashboardRoute,
-  ForexRoute: ForexRoute,
+  AppRoute: AppRouteWithChildren,
   ForgotRoute: ForgotRoute,
-  GoldRoute: GoldRoute,
-  HelpRoute: HelpRoute,
-  HoldingsRoute: HoldingsRoute,
-  IdeasRoute: IdeasRoute,
-  InboxRoute: InboxRoute,
-  IntelRoute: IntelRoute,
-  JournalRoute: JournalRoute,
-  LabRoute: LabRoute,
   LegalRoute: LegalRoute,
   LoginRoute: LoginRoute,
-  MarketsRoute: MarketsRoute,
-  MetalsRoute: MetalsRoute,
-  MtfRoute: MtfRoute,
-  NewsRoute: NewsRoute,
-  OrdersRoute: OrdersRoute,
-  PlanRoute: PlanRoute,
-  PreferencesRoute: PreferencesRoute,
-  ProfileRoute: ProfileRoute,
   RegisterRoute: RegisterRoute,
-  ReportRoute: ReportRoute,
-  RiskRoute: RiskRoute,
-  ScannerRoute: ScannerRoute,
-  ScreenerRoute: ScreenerRoute,
   SetupRoute: SetupRoute,
-  SilverRoute: SilverRoute,
-  WalletRoute: WalletRoute,
-  WatchlistRoute: WatchlistRoute,
   WelcomeRoute: WelcomeRoute,
-  WorkspaceRoute: WorkspaceRoute,
-  TradeSymbolRoute: TradeSymbolRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
 }
 export const routeTree = rootRouteImport
