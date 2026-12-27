@@ -1,12 +1,16 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { getAccessGate, getDashboard, verifyTotpCode } from "@/lib/api";
+import { getAccessGate, getDashboard, getExperience, saveExperience, verifyTotpCode } from "@/lib/api";
 import { RedirectToSignIn, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { cn } from "@/lib/cn";
+import { applyExperience, safeLanding, type Experience } from "@/lib/experience";
 import { fmt } from "@/lib/format";
+import { HELP } from "@/lib/help";
 import { INSTRUMENTS, activeSessions, fxMarketOpen } from "@/lib/instruments";
+import { navLabel } from "@/lib/i18n";
+import { DeskTour } from "@/components/tour";
 
 const GROUPS = [
   {
@@ -55,6 +59,8 @@ const GROUPS = [
       { to: "/holdings", label: "Holdings" },
       { to: "/wallet", label: "Funds" },
       { to: "/inbox", label: "Inbox" },
+      { to: "/help", label: "Help" },
+      { to: "/preferences", label: "Preferences" },
       { to: "/profile", label: "Profile" },
     ],
   },
@@ -76,6 +82,8 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
   const [equity, setEquity] = useState<number | null>(null);
   const [role, setRole] = useState<"user" | "admin" | null>(null);
   const [unread, setUnread] = useState(0);
+  const [locale, setLocale] = useState("en");
+  const [experience, setExperience] = useState<Experience | null>(null);
   const [mfa, setMfa] = useState<boolean | null>(null);
   const [code, setCode] = useState("");
   const [now, setNow] = useState(() => new Date());
@@ -85,6 +93,47 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
     const timer = setInterval(() => setNow(new Date()), 30000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    const read = () => setLocale(localStorage.getItem("tpe-locale") || "en");
+    read();
+    window.addEventListener("tpe-experience", read);
+    return () => window.removeEventListener("tpe-experience", read);
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setExperience(null);
+      return;
+    }
+    let cancel = false;
+    void getExperience()
+      .then((prefs) => {
+        if (cancel) return;
+        setExperience(prefs);
+        applyExperience(prefs);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancel = true;
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user) return;
+    const safe = safeLanding(path);
+    if (!safe) return;
+    try {
+      const recent = JSON.parse(sessionStorage.getItem("tpe-recent") || "[]") as string[];
+      sessionStorage.setItem("tpe-recent", JSON.stringify([path, ...recent.filter((item) => item !== path)].slice(0, 6)));
+    } catch {
+      /* ignore */
+    }
+    const timer = window.setTimeout(() => {
+      void saveExperience({ data: { lastPath: safe } }).catch(() => undefined);
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [user?.id, path]);
 
   useEffect(() => {
     if (!user) return;
@@ -163,7 +212,7 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
                         params={"params" in item ? item.params : undefined}
                         className={cn("nav-link", on && "is-on")}
                       >
-                        {item.label}
+                        {navLabel(locale, item.label)}
                       </Link>
                     );
                   })}
@@ -222,7 +271,7 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
           { to: "/gold", label: "Gold" },
         ].map((item) => (
           <Link key={item.label} to={item.to} params={"params" in item ? item.params : undefined}>
-            {item.label}
+            {navLabel(locale, item.label)}
           </Link>
         ))}
         <button type="button" onClick={() => setMore((v) => !v)}>
@@ -255,12 +304,22 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
             ["/orders", "Blotter"],
             ["/wallet", "Funds"],
             ["/profile", "Profile"],
+            ["/help", "Help"],
+            ["/preferences", "Preferences"],
           ].map(([to, label]) => (
             <Link key={to} to={to} className="block rounded-md px-3 py-3 text-sm" onClick={() => setMore(false)}>
-              {label}
+              {navLabel(locale, label)}
             </Link>
           ))}
         </div>
+      )}
+      {experience && !experience.tourDone && (
+        <DeskTour
+          onDone={() => {
+            setExperience({ ...experience, tourDone: true });
+            void saveExperience({ data: { tourDone: true } }).catch(() => undefined);
+          }}
+        />
       )}
     </div>
   );
@@ -296,7 +355,7 @@ function ThemeToggle() {
   );
 }
 
-const PAGES: { to: "/" | "/workspace" | "/dashboard" | "/watchlist" | "/markets" | "/screener" | "/scanner" | "/forex" | "/gold" | "/silver" | "/calendar" | "/news" | "/journal" | "/alerts" | "/ideas" | "/holdings" | "/profile" | "/plan" | "/intel" | "/mtf" | "/lab" | "/report" | "/community"; label: string }[] = [
+const PAGES: { to: "/" | "/workspace" | "/dashboard" | "/watchlist" | "/markets" | "/screener" | "/scanner" | "/forex" | "/gold" | "/silver" | "/calendar" | "/news" | "/journal" | "/alerts" | "/ideas" | "/holdings" | "/profile" | "/plan" | "/intel" | "/mtf" | "/lab" | "/report" | "/community" | "/help" | "/preferences"; label: string }[] = [
   { to: "/", label: "Board" },
   { to: "/workspace", label: "Workspace" },
   { to: "/dashboard", label: "Account" },
@@ -318,6 +377,8 @@ const PAGES: { to: "/" | "/workspace" | "/dashboard" | "/watchlist" | "/markets"
   { to: "/alerts", label: "Alerts" },
   { to: "/ideas", label: "Ideas" },
   { to: "/holdings", label: "Holdings" },
+  { to: "/preferences", label: "Preferences" },
+  { to: "/help", label: "Help" },
   { to: "/profile", label: "Profile" },
   { to: "/plan", label: "Plan" },
 ];
@@ -346,6 +407,14 @@ function CommandSearch() {
   const q = query.trim().toLowerCase();
   const pages = PAGES.filter((item) => item.label.toLowerCase().includes(q)).slice(0, 6);
   const markets = INSTRUMENTS.filter((item) => `${item.display} ${item.name} ${item.symbol}`.toLowerCase().includes(q)).slice(0, 6);
+  const articles = HELP.filter((article) => `${article.title} ${article.body}`.toLowerCase().includes(q)).slice(0, 4);
+  const recent = (() => {
+    try {
+      return JSON.parse(sessionStorage.getItem("tpe-recent") || "[]") as string[];
+    } catch {
+      return [];
+    }
+  })();
 
   return (
     <>
@@ -365,6 +434,16 @@ function CommandSearch() {
                     <span className="text-xs text-muted">{item.name}</span>
                   </Link>
                 </li>
+              ))}
+              {articles.map((article) => (
+                <li key={article.id}>
+                  <Link to="/help" className="block rounded-md px-2 py-2 text-sm text-muted hover:bg-raised hover:text-fg" onClick={() => setOpen(false)}>
+                    Help · {article.title}
+                  </Link>
+                </li>
+              ))}
+              {!q && recent.slice(0, 4).map((item) => (
+                <li key={item} className="px-2 py-1 text-xs text-faint">Recent · {item}</li>
               ))}
               {pages.map((item) => (
                 <li key={item.to}>

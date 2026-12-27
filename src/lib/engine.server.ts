@@ -1312,8 +1312,12 @@ export async function deleteOwnAccount(userId: string, phrase: string, code: str
   await sql`delete from desks where user_id = ${userId}`;
   const { ensureResearchSchema } = await import("./research.server");
   const { ensureCommunitySchema } = await import("./community.server");
+  const { ensureExperienceSchema } = await import("./experience.server");
   await ensureResearchSchema();
   await ensureCommunitySchema();
+  await ensureExperienceSchema();
+  await sql`delete from support_messages where user_id = ${userId}`;
+  await sql`delete from support_tickets where user_id = ${userId}`;
   await sql`delete from post_likes where user_id = ${userId}`;
   await sql`delete from post_comments where user_id = ${userId}`;
   await sql`delete from post_reports where user_id = ${userId}`;

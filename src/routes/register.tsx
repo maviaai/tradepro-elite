@@ -51,7 +51,7 @@ function RegisterPage() {
         /* the account exists even if the code could not be issued */
       }
       toast.success("Account created. 100,000 virtual USD is on the book.");
-      await navigate({ to: "/dashboard" });
+      await navigate({ to: "/setup" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create the account");
     } finally {
@@ -85,8 +85,8 @@ function RegisterPage() {
           </select>
         </Field>
         <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="new-password" />
+        <PasswordStrength password={password} />
         <PasswordField label="Confirm password" value={confirm} onChange={setConfirm} autoComplete="new-password" />
-        <p className="text-xs text-faint">At least 8 characters, with a letter and a number.</p>
         <label className="flex items-start gap-2 text-sm text-muted">
           <input type="checkbox" className="mt-1" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
           <span>I agree to the <Link to="/legal" className="text-fg">terms</Link>.</span>
@@ -104,5 +104,23 @@ function RegisterPage() {
         Already have an account? <Link to="/login" className="text-fg">Sign in</Link>
       </p>
     </AuthFrame>
+  );
+}
+
+function PasswordStrength({ password }: { password: string }) {
+  const length = password.length >= 8;
+  const mixed = /[A-Za-z]/.test(password) && /\d/.test(password);
+  const long = password.length >= 12;
+  const score = [length, mixed, long].filter(Boolean).length;
+  const label = password.length === 0 ? "At least 8 characters, with a letter and a number." : score >= 3 ? "Strong enough" : score === 2 ? "Meets the rule" : "Still too weak";
+  return (
+    <p className="text-xs text-faint">
+      <span className="mb-1 flex gap-1" aria-hidden>
+        {[0, 1, 2].map((item) => (
+          <span key={item} className={item < score ? "h-1 flex-1 rounded-full bg-gold" : "h-1 flex-1 rounded-full bg-line"} />
+        ))}
+      </span>
+      {label}
+    </p>
   );
 }

@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { AuthFrame, Field, PasswordField, inputClass } from "@/components/auth-frame";
 import { GROK_PROVIDERS, authEnabled, signIn } from "@/lib/auth/client";
 import { emailAuth } from "@/lib/email-auth";
-import { guardLogin, recordFailedLogin, recordSuccessfulLogin } from "@/lib/api";
+import { guardLogin, recordFailedLogin, recordSuccessfulLogin, getExperience } from "@/lib/api";
+import { applyExperience } from "@/lib/experience";
 
 export const Route = createFileRoute("/login")({ component: LoginPage });
 
@@ -31,7 +32,22 @@ function LoginPage() {
         /* the session is valid even if the audit row fails */
       }
       toast.success("Signed in");
-      await navigate({ to: "/dashboard" });
+      try {
+        const prefs = await getExperience();
+        applyExperience(prefs);
+        const resume = prefs.onboarded ? prefs.resume : "/setup";
+        if (resume === "/setup") await navigate({ to: "/setup" });
+        else if (resume === "/") await navigate({ to: "/" });
+        else if (resume === "/intel") await navigate({ to: "/intel" });
+        else if (resume === "/forex") await navigate({ to: "/forex" });
+        else if (resume === "/gold") await navigate({ to: "/gold" });
+        else if (resume === "/workspace") await navigate({ to: "/workspace" });
+        else if (resume === "/markets") await navigate({ to: "/markets" });
+        else if (resume.startsWith("/trade/")) await navigate({ to: "/trade/$symbol", params: { symbol: resume.split("/")[2] || "XAUUSD" } });
+        else await navigate({ to: "/dashboard" });
+      } catch {
+        await navigate({ to: "/dashboard" });
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Sign-in failed";
       if (email.includes("@") && !/locked|too many|do not match|enter your/i.test(message)) {

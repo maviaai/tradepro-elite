@@ -35,7 +35,7 @@ export const Route = createRootRoute({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem("tpe-theme")==="light")document.documentElement.dataset.theme="light"}catch(e){}`,
+            __html: `try{var raw=localStorage.getItem("tpe-experience");var prefs=raw?JSON.parse(raw):{};if(prefs.locale==="ar"||prefs.locale==="ur")document.documentElement.dir="rtl";if(prefs.locale)document.documentElement.lang=prefs.locale;if(prefs.font)document.documentElement.dataset.font=prefs.font;if(prefs.density)document.documentElement.dataset.density=prefs.density;if(prefs.motion==="off")document.documentElement.classList.add("motion-off");if(localStorage.getItem("tpe-theme")==="light")document.documentElement.dataset.theme="light"}catch(e){}`,
           }}
         />
         <HeadContent />

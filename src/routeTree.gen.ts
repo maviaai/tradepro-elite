@@ -19,6 +19,7 @@ import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ForexRouteImport } from './routes/forex'
 import { Route as ForgotRouteImport } from './routes/forgot'
 import { Route as GoldRouteImport } from './routes/gold'
+import { Route as HelpRouteImport } from './routes/help'
 import { Route as HoldingsRouteImport } from './routes/holdings'
 import { Route as IdeasRouteImport } from './routes/ideas'
 import { Route as InboxRouteImport } from './routes/inbox'
@@ -33,12 +34,14 @@ import { Route as MtfRouteImport } from './routes/mtf'
 import { Route as NewsRouteImport } from './routes/news'
 import { Route as OrdersRouteImport } from './routes/orders'
 import { Route as PlanRouteImport } from './routes/plan'
+import { Route as PreferencesRouteImport } from './routes/preferences'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ReportRouteImport } from './routes/report'
 import { Route as RiskRouteImport } from './routes/risk'
 import { Route as ScannerRouteImport } from './routes/scanner'
 import { Route as ScreenerRouteImport } from './routes/screener'
+import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SilverRouteImport } from './routes/silver'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WatchlistRouteImport } from './routes/watchlist'
@@ -95,6 +98,11 @@ const ForgotRoute = ForgotRouteImport.update({
 const GoldRoute = GoldRouteImport.update({
   id: '/gold',
   path: '/gold',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HelpRoute = HelpRouteImport.update({
+  id: '/help',
+  path: '/help',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HoldingsRoute = HoldingsRouteImport.update({
@@ -167,6 +175,11 @@ const PlanRoute = PlanRouteImport.update({
   path: '/plan',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PreferencesRoute = PreferencesRouteImport.update({
+  id: '/preferences',
+  path: '/preferences',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -195,6 +208,11 @@ const ScannerRoute = ScannerRouteImport.update({
 const ScreenerRoute = ScreenerRouteImport.update({
   id: '/screener',
   path: '/screener',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SilverRoute = SilverRouteImport.update({
@@ -244,6 +262,7 @@ export interface FileRoutesByFullPath {
   '/forex': typeof ForexRoute
   '/forgot': typeof ForgotRoute
   '/gold': typeof GoldRoute
+  '/help': typeof HelpRoute
   '/holdings': typeof HoldingsRoute
   '/ideas': typeof IdeasRoute
   '/inbox': typeof InboxRoute
@@ -258,12 +277,14 @@ export interface FileRoutesByFullPath {
   '/news': typeof NewsRoute
   '/orders': typeof OrdersRoute
   '/plan': typeof PlanRoute
+  '/preferences': typeof PreferencesRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
   '/report': typeof ReportRoute
   '/risk': typeof RiskRoute
   '/scanner': typeof ScannerRoute
   '/screener': typeof ScreenerRoute
+  '/setup': typeof SetupRoute
   '/silver': typeof SilverRoute
   '/wallet': typeof WalletRoute
   '/watchlist': typeof WatchlistRoute
@@ -283,6 +304,7 @@ export interface FileRoutesByTo {
   '/forex': typeof ForexRoute
   '/forgot': typeof ForgotRoute
   '/gold': typeof GoldRoute
+  '/help': typeof HelpRoute
   '/holdings': typeof HoldingsRoute
   '/ideas': typeof IdeasRoute
   '/inbox': typeof InboxRoute
@@ -297,12 +319,14 @@ export interface FileRoutesByTo {
   '/news': typeof NewsRoute
   '/orders': typeof OrdersRoute
   '/plan': typeof PlanRoute
+  '/preferences': typeof PreferencesRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
   '/report': typeof ReportRoute
   '/risk': typeof RiskRoute
   '/scanner': typeof ScannerRoute
   '/screener': typeof ScreenerRoute
+  '/setup': typeof SetupRoute
   '/silver': typeof SilverRoute
   '/wallet': typeof WalletRoute
   '/watchlist': typeof WatchlistRoute
@@ -323,6 +347,7 @@ export interface FileRoutesById {
   '/forex': typeof ForexRoute
   '/forgot': typeof ForgotRoute
   '/gold': typeof GoldRoute
+  '/help': typeof HelpRoute
   '/holdings': typeof HoldingsRoute
   '/ideas': typeof IdeasRoute
   '/inbox': typeof InboxRoute
@@ -337,12 +362,14 @@ export interface FileRoutesById {
   '/news': typeof NewsRoute
   '/orders': typeof OrdersRoute
   '/plan': typeof PlanRoute
+  '/preferences': typeof PreferencesRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
   '/report': typeof ReportRoute
   '/risk': typeof RiskRoute
   '/scanner': typeof ScannerRoute
   '/screener': typeof ScreenerRoute
+  '/setup': typeof SetupRoute
   '/silver': typeof SilverRoute
   '/wallet': typeof WalletRoute
   '/watchlist': typeof WatchlistRoute
@@ -364,6 +391,7 @@ export interface FileRouteTypes {
     | '/forex'
     | '/forgot'
     | '/gold'
+    | '/help'
     | '/holdings'
     | '/ideas'
     | '/inbox'
@@ -378,12 +406,14 @@ export interface FileRouteTypes {
     | '/news'
     | '/orders'
     | '/plan'
+    | '/preferences'
     | '/profile'
     | '/register'
     | '/report'
     | '/risk'
     | '/scanner'
     | '/screener'
+    | '/setup'
     | '/silver'
     | '/wallet'
     | '/watchlist'
@@ -403,6 +433,7 @@ export interface FileRouteTypes {
     | '/forex'
     | '/forgot'
     | '/gold'
+    | '/help'
     | '/holdings'
     | '/ideas'
     | '/inbox'
@@ -417,12 +448,14 @@ export interface FileRouteTypes {
     | '/news'
     | '/orders'
     | '/plan'
+    | '/preferences'
     | '/profile'
     | '/register'
     | '/report'
     | '/risk'
     | '/scanner'
     | '/screener'
+    | '/setup'
     | '/silver'
     | '/wallet'
     | '/watchlist'
@@ -442,6 +475,7 @@ export interface FileRouteTypes {
     | '/forex'
     | '/forgot'
     | '/gold'
+    | '/help'
     | '/holdings'
     | '/ideas'
     | '/inbox'
@@ -456,12 +490,14 @@ export interface FileRouteTypes {
     | '/news'
     | '/orders'
     | '/plan'
+    | '/preferences'
     | '/profile'
     | '/register'
     | '/report'
     | '/risk'
     | '/scanner'
     | '/screener'
+    | '/setup'
     | '/silver'
     | '/wallet'
     | '/watchlist'
@@ -482,6 +518,7 @@ export interface RootRouteChildren {
   ForexRoute: typeof ForexRoute
   ForgotRoute: typeof ForgotRoute
   GoldRoute: typeof GoldRoute
+  HelpRoute: typeof HelpRoute
   HoldingsRoute: typeof HoldingsRoute
   IdeasRoute: typeof IdeasRoute
   InboxRoute: typeof InboxRoute
@@ -496,12 +533,14 @@ export interface RootRouteChildren {
   NewsRoute: typeof NewsRoute
   OrdersRoute: typeof OrdersRoute
   PlanRoute: typeof PlanRoute
+  PreferencesRoute: typeof PreferencesRoute
   ProfileRoute: typeof ProfileRoute
   RegisterRoute: typeof RegisterRoute
   ReportRoute: typeof ReportRoute
   RiskRoute: typeof RiskRoute
   ScannerRoute: typeof ScannerRoute
   ScreenerRoute: typeof ScreenerRoute
+  SetupRoute: typeof SetupRoute
   SilverRoute: typeof SilverRoute
   WalletRoute: typeof WalletRoute
   WatchlistRoute: typeof WatchlistRoute
@@ -581,6 +620,13 @@ declare module '@tanstack/react-router' {
       path: '/gold'
       fullPath: '/gold'
       preLoaderRoute: typeof GoldRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/help': {
+      id: '/help'
+      path: '/help'
+      fullPath: '/help'
+      preLoaderRoute: typeof HelpRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/holdings': {
@@ -681,6 +727,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlanRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/preferences': {
+      id: '/preferences'
+      path: '/preferences'
+      fullPath: '/preferences'
+      preLoaderRoute: typeof PreferencesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
@@ -721,6 +774,13 @@ declare module '@tanstack/react-router' {
       path: '/screener'
       fullPath: '/screener'
       preLoaderRoute: typeof ScreenerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/silver': {
@@ -786,6 +846,7 @@ const rootRouteChildren: RootRouteChildren = {
   ForexRoute: ForexRoute,
   ForgotRoute: ForgotRoute,
   GoldRoute: GoldRoute,
+  HelpRoute: HelpRoute,
   HoldingsRoute: HoldingsRoute,
   IdeasRoute: IdeasRoute,
   InboxRoute: InboxRoute,
@@ -800,12 +861,14 @@ const rootRouteChildren: RootRouteChildren = {
   NewsRoute: NewsRoute,
   OrdersRoute: OrdersRoute,
   PlanRoute: PlanRoute,
+  PreferencesRoute: PreferencesRoute,
   ProfileRoute: ProfileRoute,
   RegisterRoute: RegisterRoute,
   ReportRoute: ReportRoute,
   RiskRoute: RiskRoute,
   ScannerRoute: ScannerRoute,
   ScreenerRoute: ScreenerRoute,
+  SetupRoute: SetupRoute,
   SilverRoute: SilverRoute,
   WalletRoute: WalletRoute,
   WatchlistRoute: WatchlistRoute,

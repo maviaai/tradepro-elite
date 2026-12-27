@@ -1,5 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware } from "@/lib/auth/middleware";
+import { isLocale } from "@/lib/i18n";
+import type { Experience } from "@/lib/experience";
 import { ruleSummary, readFrame } from "@/lib/analysis";
 import { INTERVALS, getInstrument, type Interval } from "@/lib/instruments";
 
@@ -980,6 +982,87 @@ export const deletePost = createServerFn({ method: "POST" })
     await deleteOwnPost(context.userId, data.id);
     return { ok: true };
   });
+
+export const getExperience = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { readExperience, resumePath } = await import("./experience.server");
+    const experience = await readExperience(context.userId);
+    return { ...experience, resume: experience.onboarded ? resumePath(experience) : "/setup" };
+  });
+
+export const saveExperience = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    if (!raw || typeof raw !== "object") throw new Error("Nothing to save");
+    return raw as Record<string, unknown>;
+  })
+  .handler(async ({ context, data }) => {
+    const { writeExperience } = await import("./experience.server");
+    const markets = Array.isArray(data.markets) ? data.markets.map(String) : undefined;
+    const patch = {
+      ...(markets ? { markets } : {}),
+      ...(data.mode === "beginner" || data.mode === "advanced" || data.mode === "professional" ? { mode: data.mode } : {}),
+      ...(typeof data.locale === "string" && isLocale(data.locale) ? { locale: data.locale } : {}),
+      ...(typeof data.timezone === "string" ? { timezone: data.timezone } : {}),
+      ...(data.density === "compact" || data.density === "comfortable" ? { density: data.density } : {}),
+      ...(data.font === "sm" || data.font === "md" || data.font === "lg" ? { font: data.font } : {}),
+      ...(data.motion === "off" || data.motion === "full" ? { motion: data.motion } : {}),
+      ...(typeof data.onboarded === "boolean" ? { onboarded: data.onboarded } : {}),
+      ...(typeof data.tourDone === "boolean" ? { tourDone: data.tourDone } : {}),
+      ...(typeof data.landing === "string" ? { landing: data.landing } : {}),
+      ...(typeof data.lastPath === "string" ? { lastPath: data.lastPath } : {}),
+    };
+    return writeExperience(context.userId, patch as Partial<Experience>);
+  });
+
+export const getTickets = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { listTickets } = await import("./experience.server");
+    return listTickets(context.userId);
+  });
+
+export const createTicket = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { category?: string; subject?: string; body?: string };
+    return { category: String(body.category ?? "other"), subject: String(body.subject ?? ""), body: String(body.body ?? "") };
+  })
+  .handler(async ({ context, data }) => {
+    const { createTicket: create } = await import("./experience.server");
+    await create(context.userId, data.category, data.subject, data.body);
+    return { ok: true };
+  });
+
+export const replyTicket = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { id?: unknown; body?: string };
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error("Unknown ticket");
+    return { id, body: String(body.body ?? "") };
+  })
+  .handler(async ({ context, data }) => {
+    const { replyTicket: reply } = await import("./experience.server");
+    await reply(context.userId, data.id, data.body);
+    return { ok: true };
+  });
+
+export const setTicketStatus = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { id?: unknown; status?: string };
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error("Unknown ticket");
+    return { id, status: String(body.status ?? "") };
+  })
+  .handler(async ({ context, data }) => {
+    const { setTicketStatus: setStatus } = await import("./experience.server");
+    await setStatus(context.userId, data.id, data.status);
+    return { ok: true };
+  });
+
 
 
 
