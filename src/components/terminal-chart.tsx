@@ -16,9 +16,11 @@ import {
   rsi,
   sma,
   stochastic,
+  swingLevels,
   toPoints,
   volumeBins,
   vwap,
+  wma,
   type Point,
 } from "@/lib/indicators";
 
@@ -32,13 +34,14 @@ export type DrawTool =
   | "fib"
   | "fibx"
   | "rect"
+  | "circle"
   | "channel"
   | "position"
   | "text";
 export type ScaleMode = "normal" | "log" | "percent";
 
 type Anchor = { time: number; price: number };
-type PairKind = "trend" | "ray" | "fib" | "fibx" | "rect" | "channel" | "position";
+type PairKind = "trend" | "ray" | "fib" | "fibx" | "rect" | "circle" | "channel" | "position";
 type Drawing =
   | { id: string; kind: "hline"; price: number }
   | { id: string; kind: "vline"; time: number }
@@ -48,6 +51,7 @@ type Drawing =
 export type IndicatorId =
   | "sma"
   | "ema"
+  | "wma"
   | "vwap"
   | "bb"
   | "ichimoku"
@@ -67,13 +71,14 @@ export type IndicatorId =
 const CATALOG: { id: IndicatorId; label: string; osc: boolean; period: number }[] = [
   { id: "sma", label: "SMA", osc: false, period: 20 },
   { id: "ema", label: "EMA", osc: false, period: 21 },
+  { id: "wma", label: "WMA", osc: false, period: 20 },
   { id: "vwap", label: "VWAP", osc: false, period: 1 },
-  { id: "bb", label: "Bollinger", osc: false, period: 20 },
+  { id: "bb", label: "Bollinger Bands", osc: false, period: 20 },
   { id: "ichimoku", label: "Ichimoku", osc: false, period: 9 },
   { id: "pivot", label: "Pivots", osc: false, period: 20 },
-  { id: "vprofile", label: "Profile", osc: false, period: 24 },
+  { id: "vprofile", label: "Volume profile", osc: false, period: 24 },
   { id: "volume", label: "Volume", osc: true, period: 20 },
-  { id: "volma", label: "Vol MA", osc: true, period: 20 },
+  { id: "volma", label: "Volume MA", osc: true, period: 20 },
   { id: "obv", label: "OBV", osc: true, period: 20 },
   { id: "rsi", label: "RSI", osc: true, period: 14 },
   { id: "macd", label: "MACD", osc: true, period: 12 },
@@ -81,25 +86,40 @@ const CATALOG: { id: IndicatorId; label: string; osc: boolean; period: number }[
   { id: "cci", label: "CCI", osc: true, period: 20 },
   { id: "adx", label: "ADX", osc: true, period: 14 },
   { id: "atr", label: "ATR", osc: true, period: 14 },
-  { id: "bbw", label: "BB width", osc: true, period: 20 },
+  { id: "bbw", label: "Bollinger width", osc: true, period: 20 },
 ];
 
-const OVERLAY_SERIES = new Set<IndicatorId>(["sma", "ema", "vwap", "bb", "ichimoku"]);
-const TWO_CLICK = new Set<DrawTool>(["trend", "ray", "fib", "fibx", "rect", "channel", "position"]);
+const INDICATOR_GROUPS: { title: string; ids: IndicatorId[] }[] = [
+  { title: "Moving averages", ids: ["sma", "ema", "wma", "vwap"] },
+  { title: "Bands and structure", ids: ["bb", "ichimoku", "pivot"] },
+  { title: "Volume", ids: ["volume", "volma", "obv", "vprofile"] },
+  { title: "Oscillators", ids: ["rsi", "macd", "stoch", "cci", "adx", "atr", "bbw"] },
+];
+
+const OVERLAY_SERIES = new Set<IndicatorId>(["sma", "ema", "wma", "vwap", "bb", "ichimoku"]);
+const PERIOD_OFF = new Set<IndicatorId>(["vwap", "ichimoku", "macd", "volume", "obv"]);
+const TWO_CLICK = new Set<DrawTool>(["trend", "ray", "fib", "fibx", "rect", "circle", "channel", "position"]);
 const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const FIBX = [0, 0.618, 1, 1.272, 1.618, 2];
 const TOOLS: { id: DrawTool; label: string }[] = [
-  { id: "crosshair", label: "Cross" },
-  { id: "hline", label: "H-line" },
-  { id: "vline", label: "V-line" },
-  { id: "trend", label: "Trend" },
+  { id: "crosshair", label: "Crosshair" },
+  { id: "hline", label: "Horizontal line" },
+  { id: "vline", label: "Vertical line" },
+  { id: "trend", label: "Trend line" },
   { id: "ray", label: "Ray" },
-  { id: "fib", label: "Fib" },
-  { id: "fibx", label: "Fib ext" },
-  { id: "rect", label: "Rect" },
   { id: "channel", label: "Channel" },
+  { id: "fib", label: "Fibonacci retracement" },
+  { id: "fibx", label: "Fibonacci extension" },
+  { id: "rect", label: "Rectangle" },
+  { id: "circle", label: "Circle" },
   { id: "position", label: "Position" },
   { id: "text", label: "Text" },
+];
+const DRAW_GROUPS: { title: string; ids: DrawTool[] }[] = [
+  { title: "Lines", ids: ["trend", "ray", "hline", "vline", "channel"] },
+  { title: "Fibonacci", ids: ["fib", "fibx"] },
+  { title: "Shapes", ids: ["rect", "circle", "position"] },
+  { title: "Pointer and notes", ids: ["crosshair", "text"] },
 ];
 const TYPES: { id: ChartType; label: string }[] = [
   { id: "candle", label: "Candle" },
@@ -180,6 +200,8 @@ export function TerminalChart({
   chartType,
   onChartType,
   compact = false,
+  readout,
+  sourceNote,
 }: {
   symbol: string;
   candles: Candle[];
@@ -187,6 +209,8 @@ export function TerminalChart({
   chartType: ChartType;
   onChartType: (next: ChartType) => void;
   compact?: boolean;
+  readout?: string;
+  sourceNote?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -227,13 +251,19 @@ export function TerminalChart({
   const [ready, setReady] = useState(0);
   const [tick, setTick] = useState(0);
   const [full, setFull] = useState(false);
+  const [panel, setPanel] = useState<null | "indicators" | "draw" | "read" | "settings">(null);
+  const [query, setQuery] = useState("");
+  const [gridOn, setGridOn] = useState(true);
+  const [note, setNote] = useState("Note");
   const toolRef = useRef(tool);
   const draftRef = useRef(draft);
   const magnetRef = useRef(magnet);
+  const noteRef = useRef(note);
   const shownRef = useRef<Candle[]>(candles);
   toolRef.current = tool;
   draftRef.current = draft;
   magnetRef.current = magnet;
+  noteRef.current = note;
 
   const skipSave = useRef(true);
 
@@ -371,6 +401,7 @@ export function TerminalChart({
       const overlay = (id: IndicatorId) => settings[id].on && OVERLAY_SERIES.has(id);
       if (overlay("sma")) remember(chart.addSeries(lc.LineSeries, { color: nextColor(), lineWidth: 1, priceLineVisible: false, lastValueVisible: false }));
       if (overlay("ema")) remember(chart.addSeries(lc.LineSeries, { color: nextColor(), lineWidth: 1, priceLineVisible: false, lastValueVisible: false }));
+      if (overlay("wma")) remember(chart.addSeries(lc.LineSeries, { color: nextColor(), lineWidth: 1, priceLineVisible: false, lastValueVisible: false }));
       if (overlay("vwap")) remember(chart.addSeries(lc.LineSeries, { color: nextColor(), lineWidth: 1, priceLineVisible: false, lastValueVisible: false }));
       if (overlay("bb")) {
         remember(chart.addSeries(lc.LineSeries, { color: muted, lineWidth: 1, priceLineVisible: false, lastValueVisible: false }));
@@ -430,7 +461,7 @@ export function TerminalChart({
           setDrawings((prev) => {
             history.current.push(prev);
             future.current = [];
-            return [...prev, { id: crypto.randomUUID(), kind: "text", a: anchor, text: "Note" }];
+            return [...prev, { id: crypto.randomUUID(), kind: "text", a: anchor, text: (noteRef.current.trim() || "Note").slice(0, 80) }];
           });
           return;
         }
@@ -490,6 +521,7 @@ export function TerminalChart({
     const pushLine = (series: (number | null)[]) => lineData.push(toPoints(shown, series));
     if (settings.sma.on) pushLine(sma(values, settings.sma.period));
     if (settings.ema.on) pushLine(ema(values, settings.ema.period));
+    if (settings.wma.on) pushLine(wma(values, settings.wma.period));
     if (settings.vwap.on) pushLine(vwap(shown));
     if (settings.bb.on) {
       const bands = bollinger(values, settings.bb.period, 2);
@@ -591,6 +623,19 @@ export function TerminalChart({
   }, [scale, ready]);
 
   useEffect(() => {
+    const chart = apiRef.current?.chart as { applyOptions?: (options: object) => void } | undefined;
+    if (!chart?.applyOptions) return;
+    const styles = getComputedStyle(document.documentElement);
+    const line = styles.getPropertyValue("--color-line").trim() || "#2c343d";
+    chart.applyOptions({
+      grid: {
+        vertLines: { color: line, visible: gridOn },
+        horzLines: { color: line, visible: gridOn },
+      },
+    });
+  }, [gridOn, ready]);
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
@@ -640,110 +685,198 @@ export function TerminalChart({
     setDraft(null);
   }
 
-  const toolButtons = TOOLS.map((item) => (
-    <button key={item.id} type="button" onClick={() => chooseTool(item.id)} className={item.id === tool ? "h-9 shrink-0 rounded-md bg-raised px-2 text-xs text-gold" : "h-9 shrink-0 rounded-md px-2 text-xs text-muted"}>
-      {item.label}
-    </button>
-  ));
+  function zoomBy(factor: number) {
+    const scaleApi = apiRef.current?.chart.timeScale() as {
+      getVisibleLogicalRange?: () => { from: number; to: number } | null;
+      setVisibleLogicalRange?: (range: { from: number; to: number }) => void;
+    } | undefined;
+    const range = scaleApi?.getVisibleLogicalRange?.();
+    if (!range || !scaleApi?.setVisibleLogicalRange) return;
+    const mid = (range.from + range.to) / 2;
+    const half = Math.max(5, ((range.to - range.from) / 2) * factor);
+    scaleApi.setVisibleLogicalRange({ from: mid - half, to: mid + half });
+  }
+
+  function openPanel(next: "indicators" | "draw" | "read" | "settings") {
+    setPanel((current) => (current === next ? null : next));
+    setQuery("");
+  }
+
+  function setIndicator(id: IndicatorId, patch: Partial<{ on: boolean; period: number }>) {
+    setSettings((prev) => ({ ...prev, [id]: { ...prev[id], ...patch } }));
+  }
+
+  const active = CATALOG.filter((item) => settings[item.id].on);
+  const q = query.trim().toLowerCase();
+  const hit = (label: string) => !q || label.toLowerCase().includes(q);
+  const swings = panel === "read" ? swingLevels(shown) : null;
 
   return (
-    <div ref={wrapRef} className="flex h-full min-h-0 flex-col bg-bg">
+    <div ref={wrapRef} className="chart-root flex h-full min-h-0 flex-col bg-bg">
       {!compact && (
-        <div className="flex min-w-0 flex-wrap gap-1 border-b border-line px-2 py-1">
-          {TYPES.map((item) => (
-            <button key={item.id} type="button" onClick={() => onChartType(item.id)} className={item.id === chartType ? "h-9 shrink-0 rounded-md bg-raised px-2 text-xs text-fg" : "h-9 shrink-0 rounded-md px-2 text-xs text-muted"}>
-              {item.label}
-            </button>
-          ))}
-          <span className="mx-1 h-4 w-px shrink-0 self-center bg-line" />
-          {(["normal", "log", "percent"] as ScaleMode[]).map((item) => (
-            <button key={item} type="button" onClick={() => setScale(item)} className={scale === item ? "h-9 shrink-0 rounded-md bg-raised px-2 text-xs text-fg" : "h-9 shrink-0 rounded-md px-2 text-xs text-muted"}>
-              {item === "normal" ? "Linear" : item === "log" ? "Log" : "%"}
-            </button>
-          ))}
-          <button type="button" onClick={() => apiRef.current?.chart.timeScale().fitContent()} className="h-9 shrink-0 rounded-md px-2 text-xs text-muted">Fit</button>
-          <button type="button" onClick={() => setSessions((value) => !value)} className={sessions ? "h-9 shrink-0 rounded-md bg-raised px-2 text-xs text-gold" : "h-9 shrink-0 rounded-md px-2 text-xs text-muted"}>Sessions</button>
-          <button type="button" onClick={() => setMagnet((value) => !value)} className={magnet ? "h-9 shrink-0 rounded-md bg-raised px-2 text-xs text-gold" : "h-9 shrink-0 rounded-md px-2 text-xs text-muted"}>Magnet</button>
-          <button type="button" onClick={undo} className="h-9 shrink-0 rounded-md px-2 text-xs text-muted">Undo</button>
-          <button type="button" onClick={redo} className="h-9 shrink-0 rounded-md px-2 text-xs text-muted">Redo</button>
-          <button type="button" onClick={shot} className="h-9 shrink-0 rounded-md px-2 text-xs text-muted">Shot</button>
-          <button type="button" onClick={() => void toggleFull()} className="h-9 shrink-0 rounded-md px-2 text-xs text-muted">{full ? "Exit" : "Full"}</button>
-          {draft && <span className="shrink-0 self-center text-xs text-gold">Second point</span>}
+        <div className="chart-controls" role="toolbar" aria-label="Chart controls">
+          <button type="button" onClick={undo}>Undo</button>
+          <button type="button" onClick={redo}>Redo</button>
+          <button type="button" onClick={() => zoomBy(0.8)} aria-label="Zoom in">+</button>
+          <button type="button" onClick={() => zoomBy(1.25)} aria-label="Zoom out">−</button>
+          <button type="button" onClick={() => { setScale("normal"); apiRef.current?.chart.timeScale().fitContent(); }}>Reset</button>
+          <button type="button" onClick={() => chooseTool("crosshair")} className={tool === "crosshair" ? "is-on" : undefined}>Crosshair</button>
+          <button type="button" onClick={shot}>Shot</button>
+          <button type="button" onClick={() => void toggleFull()}>{full ? "Exit" : "Full"}</button>
+          {tool !== "crosshair" && <span>{TOOLS.find((item) => item.id === tool)?.label}</span>}
+          {draft && <span className="text-gold">Second point</span>}
         </div>
       )}
-      <div className="flex min-h-0 flex-1">
-        {!compact && <div className="hidden w-24 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line p-1 md:flex">{toolButtons}</div>}
-        <div className="flex min-w-0 flex-1 flex-col">
-          {!compact && <div className="flex min-w-0 gap-1 overflow-x-auto border-b border-line px-1 py-1 md:hidden">{toolButtons}</div>}
-          <div className="relative min-h-0 flex-1 overflow-hidden">
-            <div ref={hostRef} className="chart-canvas h-full w-full" />
-            <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
-              {sessionMarks.map((bar) => {
-                const x = apiRef.current?.chart.timeScale().timeToCoordinate(bar.time);
-                if (x == null) return null;
-                return <line key={`s-${bar.time}-${tick}`} x1={x} y1={0} x2={x} y2={height} stroke="var(--color-line)" strokeDasharray="3 4" />;
-              })}
-              {vectors.map((shape) => (
-                <ChartShape key={`${shape.id}-${tick}`} shape={shape} />
-              ))}
-              {profile &&
-                profile.buckets.map((value, index) => {
-                  const max = Math.max(...profile.buckets, 1);
-                  const price = profile.lo + ((index + 0.5) / profile.bins) * profile.span;
-                  const y = apiRef.current?.price.priceToCoordinate(price);
-                  if (y == null) return null;
-                  const barWidth = (value / max) * Math.min(120, width * 0.22);
-                  return <rect key={`p-${index}-${tick}`} x={0} y={y - 3} width={barWidth} height={6} fill="color-mix(in oklab, var(--color-gold) 45%, transparent)" />;
-                })}
-            </svg>
+      <div className="relative flex min-h-0 flex-1">
+        {!compact && (
+          <div className="chart-rail" role="toolbar" aria-label="Chart panels">
+            <button type="button" aria-pressed={panel === "indicators"} onClick={() => openPanel("indicators")}>Ind{active.length ? ` ${active.length}` : ""}</button>
+            <button type="button" aria-pressed={panel === "draw"} onClick={() => openPanel("draw")}>Draw</button>
+            <button type="button" aria-pressed={panel === "read"} onClick={() => openPanel("read")}>Read</button>
+            <button type="button" aria-pressed={panel === "settings"} onClick={() => openPanel("settings")}>Set</button>
           </div>
+        )}
+        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+          {!compact && panel && (
+            <div className="chart-panel" role="dialog" aria-label={panel === "indicators" ? "Indicators" : panel === "draw" ? "Drawing tools" : panel === "read" ? "Technical read" : "Chart settings"}>
+              {(panel === "indicators" || panel === "draw") && (
+                <label className="chart-search">
+                  <span className="sr-only">{panel === "indicators" ? "Search indicators" : "Search drawing tools"}</span>
+                  <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={panel === "indicators" ? "Search indicators" : "Search tools"} />
+                </label>
+              )}
+              {panel === "indicators" && (
+                <>
+                  {active.length > 0 && (
+                    <div className="chart-active">
+                      <p>On this chart</p>
+                      {active.map((item) => (
+                        <button key={item.id} type="button" onClick={() => setIndicator(item.id, { on: false })}>{item.label} ×</button>
+                      ))}
+                    </div>
+                  )}
+                  {INDICATOR_GROUPS.map((group) => {
+                    const items = group.ids.map((id) => CATALOG.find((row) => row.id === id)!).filter((item) => hit(item.label));
+                    if (items.length === 0) return null;
+                    return (
+                      <section key={group.title}>
+                        <h3>{group.title}</h3>
+                        {items.map((item) => (
+                          <label key={item.id}>
+                            <input type="checkbox" checked={settings[item.id].on} onChange={(event) => setIndicator(item.id, { on: event.target.checked })} />
+                            <span>{item.label}</span>
+                            {!PERIOD_OFF.has(item.id) && settings[item.id].on && (
+                              <input
+                                value={settings[item.id].period}
+                                onChange={(event) => setIndicator(item.id, { period: clampPeriod(Number(event.target.value), item.period) })}
+                                className="num"
+                                inputMode="numeric"
+                                aria-label={`${item.label} period`}
+                              />
+                            )}
+                          </label>
+                        ))}
+                      </section>
+                    );
+                  })}
+                  {hiddenOsc.length > 0 && <p className="chart-note">Only two lower panels are drawn. Extra oscillators stay listed but are not plotted.</p>}
+                  {vwapOff && <p className="chart-note">VWAP needs published volume. It is not drawn from a made-up series.</p>}
+                </>
+              )}
+              {panel === "draw" && (
+                <>
+                  <label className="chart-search">
+                    <span>Next text</span>
+                    <input value={note} maxLength={80} onChange={(event) => setNote(event.target.value)} aria-label="Text placed by the text tool" />
+                  </label>
+                  {DRAW_GROUPS.map((group) => {
+                    const items = group.ids.map((id) => TOOLS.find((row) => row.id === id)!).filter((item) => hit(item.label));
+                    if (items.length === 0) return null;
+                    return (
+                      <section key={group.title}>
+                        <h3>{group.title}</h3>
+                        {items.map((item) => (
+                          <button key={item.id} type="button" className={item.id === tool ? "is-on" : undefined} onClick={() => chooseTool(item.id)}>{item.label}</button>
+                        ))}
+                      </section>
+                    );
+                  })}
+                  {drawings.length > 0 && (
+                    <div className="chart-active">
+                      <p>On this chart</p>
+                      {drawings.map((drawing) => (
+                        <button key={drawing.id} type="button" onClick={() => commit(drawings.filter((item) => item.id !== drawing.id))}>{drawing.kind} ×</button>
+                      ))}
+                    </div>
+                  )}
+                  <button type="button" onClick={() => commit([])}>Clear drawings</button>
+                  <p className="chart-note">Ctrl+Z undoes a drawing. Esc drops the second point. Magnet is in settings.</p>
+                </>
+              )}
+              {panel === "read" && swings && (
+                <>
+                  <p className="chart-note">Calculated from the {shown.length} bars loaded in this window. Not a forecast and not a trade recommendation.</p>
+                  {readout && <p>{readout}</p>}
+                  <p>Swing lows, possible support: {swings.support.length ? swings.support.map((level) => level.toPrecision(6)).join(", ") : "not enough swings in this window."}</p>
+                  <p>Swing highs, possible resistance: {swings.resistance.length ? swings.resistance.map((level) => level.toPrecision(6)).join(", ") : "not enough swings in this window."}</p>
+                  <p>{volumePublished ? "Volume was published with these bars, so volume tools use that figure." : "This feed did not publish volume. Volume tools stay off instead of inventing a series."}</p>
+                  <p className="chart-note">No pattern engine is connected. Candle patterns are not labeled.</p>
+                </>
+              )}
+              {panel === "settings" && (
+                <>
+                  <section>
+                    <h3>Chart type</h3>
+                    {TYPES.map((item) => (
+                      <button key={item.id} type="button" className={item.id === chartType ? "is-on" : undefined} onClick={() => onChartType(item.id)}>{item.label}</button>
+                    ))}
+                  </section>
+                  <section>
+                    <h3>Price scale</h3>
+                    {(["normal", "log", "percent"] as ScaleMode[]).map((item) => (
+                      <button key={item} type="button" className={scale === item ? "is-on" : undefined} onClick={() => setScale(item)}>{item === "normal" ? "Linear" : item === "log" ? "Logarithmic" : "Percent"}</button>
+                    ))}
+                  </section>
+                  <label><input type="checkbox" checked={gridOn} onChange={(event) => setGridOn(event.target.checked)} /> Grid</label>
+                  <label><input type="checkbox" checked={sessions} onChange={(event) => setSessions(event.target.checked)} /> Session dividers</label>
+                  <label><input type="checkbox" checked={magnet} onChange={(event) => setMagnet(event.target.checked)} /> Magnet to OHLC</label>
+                  <p className="chart-note">Times use this device's local zone. The feed does not publish seconds.</p>
+                  {sourceNote && <p className="chart-note">{sourceNote}</p>}
+                  {chartType === "heikin" && <p className="chart-note">Heikin Ashi is transformed from the published bars. Indicators follow the plotted bars.</p>}
+                  {chartType === "renko" && <p className="chart-note">Renko is calculated from closes in this window, not an exchange brick feed.</p>}
+                  {settings.pivot.on && <p className="chart-note">Pivots use the prior bars in this window.</p>}
+                  {profile && !profile.published && <p className="chart-note">Profile counts bars because volume was not published.</p>}
+                  <p className="chart-note">Candles are drawn with TradingView Lightweight Charts (Apache-2.0). That license does not require a logo here. The mark on the plot is TradePro. Indicators and drawings are calculated in this app from the published bars.</p>
+                </>
+              )}
+            </div>
+          )}
+          <div ref={hostRef} className="chart-canvas h-full w-full" />
+          <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+            {sessionMarks.map((bar) => {
+              const x = apiRef.current?.chart.timeScale().timeToCoordinate(bar.time);
+              if (x == null) return null;
+              return <line key={`s-${bar.time}-${tick}`} x1={x} y1={0} x2={x} y2={height} stroke="var(--color-line)" strokeDasharray="3 4" />;
+            })}
+            {vectors.map((shape) => (
+              <ChartShape key={`${shape.id}-${tick}`} shape={shape} />
+            ))}
+            {profile &&
+              profile.buckets.map((value, index) => {
+                const max = Math.max(...profile.buckets, 1);
+                const price = profile.lo + ((index + 0.5) / profile.bins) * profile.span;
+                const y = apiRef.current?.price.priceToCoordinate(price);
+                if (y == null) return null;
+                const barWidth = (value / max) * Math.min(120, width * 0.22);
+                return <rect key={`p-${index}-${tick}`} x={0} y={y - 3} width={barWidth} height={6} fill="color-mix(in oklab, var(--color-gold) 45%, transparent)" />;
+              })}
+          </svg>
+          {!compact && <p className="chart-brand">TradePro</p>}
         </div>
       </div>
-      {!compact && (
-        <div className="flex max-h-32 flex-wrap gap-1 overflow-auto border-t border-line px-2 py-2">
-          {CATALOG.map((item) => (
-            <label key={item.id} className="flex h-9 items-center gap-1 rounded-md border border-line px-2 text-xs text-muted">
-              <input
-                type="checkbox"
-                checked={settings[item.id].on}
-                onChange={(event) => setSettings((prev) => ({ ...prev, [item.id]: { ...prev[item.id], on: event.target.checked } }))}
-              />
-              {item.label}
-              {item.id !== "vwap" && item.id !== "ichimoku" && item.id !== "macd" && item.id !== "volume" && (
-                <input
-                  value={settings[item.id].period}
-                  onChange={(event) =>
-                    setSettings((prev) => ({
-                      ...prev,
-                      [item.id]: { ...prev[item.id], period: clampPeriod(Number(event.target.value), item.period) },
-                    }))
-                  }
-                  className="num h-7 w-12 rounded-sm border border-line bg-bg px-1 text-fg"
-                  inputMode="numeric"
-                  aria-label={`${item.label} period`}
-                />
-              )}
-            </label>
-          ))}
-          {drawings.slice(-8).map((drawing) => (
-            <button key={drawing.id} type="button" onClick={() => commit(drawings.filter((item) => item.id !== drawing.id))} className="h-9 rounded-md border border-line px-2 text-xs text-muted">
-              {drawing.kind} ×
-            </button>
-          ))}
-          <button type="button" onClick={() => commit([])} className="h-9 rounded-md px-2 text-xs text-muted">Clear drawings</button>
-          {hiddenOsc.length > 0 && <span className="self-center text-xs text-faint">Only two lower panels are drawn.</span>}
-          {vwapOff && <span className="self-center text-xs text-faint">VWAP needs published volume.</span>}
-          {chartType === "heikin" && <span className="self-center text-xs text-faint">Heikin Ashi is transformed. Indicators follow the plotted bars.</span>}
-          {chartType === "renko" && <span className="self-center text-xs text-faint">Renko is calculated from closes in this window, not an exchange brick feed.</span>}
-          {settings.pivot.on && <span className="self-center text-xs text-faint">Pivots use the prior bars in this window.</span>}
-          {profile && !profile.published && <span className="self-center text-xs text-faint">Profile counts bars because volume was not published.</span>}
-          <span className="self-center text-xs text-faint">Times are local. Seconds are not published by the data source. Ctrl+Z undoes a drawing.</span>
-        </div>
-      )}
     </div>
   );
 }
-
 type Shape = {
   id: string;
   kind: Drawing["kind"];
@@ -825,6 +958,10 @@ function ChartShape({ shape }: { shape: Shape }) {
         )}
       </g>
     );
+  }
+  if (shape.kind === "circle") {
+    const radius = Math.hypot(shape.x2 - shape.x1, shape.y2 - shape.y1);
+    return <circle cx={shape.x1} cy={shape.y1} r={radius} fill="color-mix(in oklab, var(--color-gold) 12%, transparent)" stroke="var(--color-gold)" />;
   }
   if (shape.kind === "channel") {
     const dx = shape.x2 - shape.x1;

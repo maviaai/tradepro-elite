@@ -33,6 +33,19 @@ export function ema(values: number[], period: number): (number | null)[] {
   return out;
 }
 
+/** Linear weighted average. The newest close in the window has the highest weight. */
+export function wma(values: number[], period: number): (number | null)[] {
+  const out: (number | null)[] = Array(values.length).fill(null);
+  if (period < 1) return out;
+  const denom = (period * (period + 1)) / 2;
+  for (let i = period - 1; i < values.length; i += 1) {
+    let sum = 0;
+    for (let j = 0; j < period; j += 1) sum += (values[i - j] ?? 0) * (period - j);
+    out[i] = sum / denom;
+  }
+  return out;
+}
+
 export function stdev(values: number[], period: number): (number | null)[] {
   const out: (number | null)[] = Array(values.length).fill(null);
   for (let i = period - 1; i < values.length; i += 1) {

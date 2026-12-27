@@ -4,11 +4,11 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { NameDialog } from "@/components/name-dialog";
 import { TerminalChart, type ChartType } from "@/components/terminal-chart";
-import { Quality, plainError, tone } from "@/components/quote-bits";
+import { Quality, plainError } from "@/components/quote-bits";
 import { closePosition, getBoard, getCandles, getDashboard, placeOrder, saveChartTemplate, savePrefs, touchRecent } from "@/lib/api";
 import { readFrame, ruleSummary } from "@/lib/analysis";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { fmt, fmtPct } from "@/lib/format";
+import { fmt } from "@/lib/format";
 import { INTERVALS, fmtDigits, getInstrument, notionalUsd, pipValueUsd, type Interval } from "@/lib/instruments";
 import { usePoll } from "@/lib/use-poll";
 
@@ -114,28 +114,13 @@ function TradePage() {
   return (
     <AppShell>
       <div className={ticketOpen ? "trade-desk is-ticket" : "trade-desk"}>
-        <aside className="trade-watch">
-          <p className="px-3 py-2 text-xs uppercase tracking-wide text-faint">Watchlist</p>
-          <ul>
-            {watch.map((row) => (
-              <li key={row.symbol}>
-                <Link to="/trade/$symbol" params={{ symbol: row.symbol }} className={row.symbol === symbol ? "flex items-center justify-between bg-raised px-3 py-2 text-sm" : "flex items-center justify-between px-3 py-2 text-sm"}>
-                  <span>{row.display}</span>
-                  <span className="text-right">
-                    <span className="num block">{row.mid == null ? "—" : fmtDigits(row.mid, instOf(row.symbol))}</span>
-                    <span className={tone(row.changePct)}>{row.changePct == null ? "—" : fmtPct(row.changePct)}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </aside>
         <section className="trade-chart">
           <div className="trade-toolbar">
+            <button type="button" className="trade-back" onClick={() => (window.history.length > 1 ? window.history.back() : window.location.assign("/markets"))}>Back</button>
             <div className="trade-id">
+              <p className="trade-mark">TradePro</p>
               <h1>{inst.display}</h1>
-              <p className="text-xs text-muted">{inst.name}</p>
-              <p className="num text-xl">{quote?.mid == null ? "—" : fmtDigits(quote.mid, inst.digits)}</p>
+              <p className="num text-lg">{quote?.mid == null ? "—" : fmtDigits(quote.mid, inst.digits)}</p>
               <Quality quote={quote} />
             </div>
             <div className="trade-group" role="group" aria-label="Timeframe">
@@ -169,13 +154,21 @@ function TradePage() {
             ))}
           </div>
           <PriceAlert symbol={symbol} mid={quote?.mid ?? null} />
-          <div className="grid min-w-0 gap-px bg-line" style={{ gridTemplateColumns: layout === 1 ? "minmax(0,1fr)" : "minmax(0,1fr) minmax(0,1fr)" }}>
+          <div className="grid min-h-0 min-w-0 flex-1 gap-px bg-line" style={{ gridTemplateColumns: layout === 1 ? "minmax(0,1fr)" : "minmax(0,1fr) minmax(0,1fr)" }}>
             {slots.slice(0, layout).map((slot, index) => (
-              <ChartSlot key={`${slot}-${index}`} symbol={slot} interval={interval} chartType={chartType} onChartType={setChartType} primary={index === 0} />
+              <ChartSlot
+                key={`${slot}-${index}`}
+                symbol={slot}
+                interval={interval}
+                chartType={chartType}
+                onChartType={setChartType}
+                primary={index === 0}
+                fill={layout === 1}
+                readout={index === 0 && read ? ruleSummary(inst.display, read, candles.data?.candles ?? []) : undefined}
+                sourceNote={index === 0 ? candles.data?.note : undefined}
+              />
             ))}
           </div>
-          {candles.data && <p className="px-3 py-2 text-xs text-faint">{candles.data.note}</p>}
-          {read && <p className="px-3 pb-3 text-xs text-muted">{ruleSummary(inst.display, read, candles.data?.candles ?? [])}</p>}
         </section>
         {ticketOpen && (
           <button type="button" className="trade-backdrop xl:hidden" aria-label="Close paper ticket" onClick={() => setTicketOpen(false)} />
@@ -219,8 +212,6 @@ function TradePage() {
       />
     </AppShell>
   );
-}function instOf(symbol: string) {
-  return getInstrument(symbol)?.digits ?? 2;
 }
 
 function PriceAlert({ symbol, mid }: { symbol: string; mid: number | null }) {
@@ -259,9 +250,11 @@ function PriceAlert({ symbol, mid }: { symbol: string; mid: number | null }) {
     }
   }, [key, mid, symbol]);
   return (
-    <form
-      className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2"
-      onSubmit={(event) => {
+    <details className="trade-alert">
+      <summary>Alert</summary>
+      <form
+        className="flex flex-wrap items-center gap-2 px-3 py-2"
+        onSubmit={(event) => {
         event.preventDefault();
         const level = Number(price);
         if (!Number.isFinite(level) || level <= 0) return;
@@ -289,6 +282,7 @@ function PriceAlert({ symbol, mid }: { symbol: string; mid: number | null }) {
         </button>
       ))}
     </form>
+    </details>
   );
 }
 
@@ -298,16 +292,22 @@ function ChartSlot({
   chartType,
   onChartType,
   primary,
+  fill,
+  readout,
+  sourceNote,
 }: {
   symbol: string;
   interval: Interval;
   chartType: ChartType;
   onChartType: (next: ChartType) => void;
   primary: boolean;
+  fill: boolean;
+  readout?: string;
+  sourceNote?: string;
 }) {
   const candles = usePoll(`candles:${symbol}:${interval}`, 30000, () => getCandles({ data: { symbol, interval } }));
   return (
-    <div className={primary ? "chart-stage bg-bg" : "chart-stage-sm bg-bg"}>
+    <div className={primary ? (fill ? "chart-stage chart-stage-fill bg-bg" : "chart-stage bg-bg") : "chart-stage-sm bg-bg"}>
       {!primary && (
         <Link to="/trade/$symbol" params={{ symbol }} className="block px-2 pt-1 text-xs text-muted">
           {getInstrument(symbol)?.display ?? symbol}
@@ -321,6 +321,8 @@ function ChartSlot({
           chartType={chartType}
           onChartType={onChartType}
           compact={!primary}
+          readout={readout}
+          sourceNote={sourceNote}
         />
       )}
       {!candles.data && <p className="p-3 text-xs text-muted">{candles.error ? plainError(candles.error) : candles.loading ? "Loading candles…" : "No candles published for this frame."}</p>}

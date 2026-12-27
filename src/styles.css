@@ -227,10 +227,21 @@ html[data-theme="light"] {
   max-width: 100%;
 }
 
+.chart-stage-fill {
+  height: auto;
+  min-height: 24rem;
+  flex: 1 1 auto;
+}
+
 @media (min-width: 1280px) {
   .chart-stage {
     height: min(72dvh, 52rem);
     min-height: 22rem;
+  }
+
+  .chart-stage-fill {
+    height: auto;
+    min-height: 0;
   }
 }
 
@@ -245,8 +256,143 @@ html[data-theme="light"] {
   }
 }
 
+.chart-root:fullscreen {
+  height: 100%;
+  background: var(--color-bg);
+}
+
+.chart-controls {
+  display: flex;
+  gap: 0.15rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-line);
+  padding: 0.2rem 0.35rem;
+}
+
+.chart-controls button,
+.chart-controls span {
+  flex: none;
+  min-height: 2rem;
+  border-radius: 999px;
+  padding-inline: 0.65rem;
+  font-size: 0.72rem;
+  color: var(--color-muted);
+  background: transparent;
+}
+
+.chart-controls button.is-on,
+.chart-rail button[aria-pressed="true"],
+.chart-panel button.is-on {
+  color: var(--color-fg);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-gold) 55%, transparent);
+}
+
+.chart-rail {
+  display: flex;
+  width: 2.75rem;
+  flex-direction: column;
+  gap: 0.2rem;
+  border-inline-end: 1px solid var(--color-line);
+  padding: 0.25rem;
+}
+
+.chart-rail button {
+  min-height: 2.5rem;
+  border-radius: 0.7rem;
+  font-size: 0.65rem;
+  letter-spacing: 0.02em;
+  color: var(--color-muted);
+  background: transparent;
+}
+
+.chart-panel {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(18.5rem, calc(100% - 0.5rem));
+  overflow: auto;
+  border-inline-end: 1px solid var(--color-line);
+  background: color-mix(in oklab, var(--color-surface) 94%, transparent);
+  padding: 0.6rem;
+  animation: rise 180ms var(--ease-out, cubic-bezier(0.2, 0, 0, 1));
+}
+
+.chart-panel h3,
+.chart-active p,
+.chart-search span {
+  margin-bottom: 0.25rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-faint);
+}
+
+.chart-panel section,
+.chart-active,
+.chart-search {
+  display: grid;
+  gap: 0.2rem;
+  margin-bottom: 0.7rem;
+}
+
+.chart-panel button,
+.chart-panel label {
+  display: flex;
+  min-height: 2.15rem;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 0.55rem;
+  padding-inline: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--color-fg);
+  background: transparent;
+  text-align: start;
+}
+
+.chart-panel input[type="checkbox"] {
+  accent-color: var(--color-gold);
+}
+
+.chart-panel input:not([type="checkbox"]) {
+  height: 2.15rem;
+  width: 100%;
+  border-radius: 0.55rem;
+  border: 1px solid var(--color-line);
+  background: var(--color-bg);
+  padding-inline: 0.5rem;
+  color: var(--color-fg);
+}
+
+.chart-panel label input.num {
+  width: 3.2rem;
+  margin-inline-start: auto;
+}
+
+.chart-note,
+.chart-panel > p {
+  margin-bottom: 0.55rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--color-muted);
+}
+
+.chart-brand {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.7rem;
+  z-index: 2;
+  pointer-events: none;
+  font-family: Newsreader, serif;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  color: color-mix(in oklab, var(--color-gold) 82%, var(--color-fg));
+}
+
 .chart-canvas {
   touch-action: none;
+  transform: translateZ(0);
 }
 
 @keyframes rise {
@@ -295,7 +441,8 @@ html[data-theme="light"] {
   .rise,
   .tape-track,
   .desk button,
-  .boot-bar {
+  .boot-bar,
+  .chart-panel {
     animation: none;
     transition: none;
   }
@@ -602,8 +749,31 @@ html[data-theme="light"] .desk {
 }
 
 .trade-chart {
+  display: flex;
   min-width: 0;
+  min-height: calc(100dvh - 12.5rem);
+  flex-direction: column;
   overflow: hidden;
+}
+
+.trade-back,
+.trade-mark {
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-gold);
+}
+
+.trade-alert {
+  border-bottom: 1px solid var(--color-line);
+}
+
+.trade-alert summary {
+  min-height: 2rem;
+  cursor: pointer;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.72rem;
+  color: var(--color-faint);
 }
 
 .trade-toolbar {
@@ -624,7 +794,7 @@ html[data-theme="light"] .desk {
 }
 
 .trade-id h1 {
-  font-size: 1.25rem;
+  font-size: 1.05rem;
 }
 
 .trade-group {
@@ -751,38 +921,46 @@ html[data-theme="light"] .desk {
 
 @media (min-width: 1280px) {
   .trade-desk {
-    display: grid;
-    grid-template-columns: 16rem minmax(0, 1fr) 20rem;
-    align-items: stretch;
-    min-height: calc(100dvh - 4rem);
+    display: block;
+    min-height: calc(100dvh - 4.5rem);
   }
 
-  .trade-watch,
-  .trade-chart,
-  .trade-sheet {
-    display: block;
-    min-height: 0;
-    overflow: auto;
+  .trade-chart {
+    min-height: calc(100dvh - 5.5rem);
   }
 
   .trade-watch {
-    border-inline-end: 1px solid var(--color-line);
-  }
-
-  .trade-strip,
-  .trade-action,
-  .trade-backdrop {
     display: none;
   }
 
-  .trade-desk.is-ticket .trade-sheet,
   .trade-sheet {
-    position: static;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-    border-inline-start: 1px solid var(--color-line);
-    background: transparent;
+    display: none;
+  }
+
+  .trade-strip {
+    display: flex;
+  }
+
+  .trade-action {
+    display: grid;
+    left: auto;
+    right: 1rem;
+    width: min(22rem, 34vw);
+    bottom: 1rem;
+  }
+
+  .trade-desk.is-ticket .trade-sheet {
+    display: block;
+    position: fixed;
+    z-index: 36;
+    inset-inline: auto 1rem;
+    bottom: 5.2rem;
+    width: min(24rem, 92vw);
+    max-height: min(70dvh, 36rem);
+    overflow: auto;
+    border: 1px solid var(--color-line-strong);
+    border-radius: 1.35rem;
+    background: var(--color-surface);
   }
 }
 
