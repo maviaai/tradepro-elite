@@ -35,7 +35,7 @@ function InboxPage() {
           </button>
         </div>
         <p className="text-sm text-muted">
-          Welcome, security, and verification notices live here. Chart price alerts stay in this browser and are not copied to the server. No mail is sent from this deployment.
+          Welcome, security, price alerts, and verification notices live here. A price alert is written when the desk next reads a published quote. No mail is sent from this deployment.
         </p>
         {inbox.error && <p className="text-sm text-down">{inbox.error}</p>}
         <section className="rounded-lg border border-line">

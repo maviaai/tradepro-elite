@@ -808,5 +808,179 @@ export const exportAccount = createServerFn({ method: "GET" })
     };
   });
 
+export const getTimeframes = createServerFn({ method: "GET" })
+  .validator((raw: unknown) => ({ symbol: cleanSymbol((raw as { symbol?: string })?.symbol) }))
+  .handler(async ({ data }) => {
+    const { multiTimeframe } = await import("./research.server");
+    return multiTimeframe(data.symbol);
+  });
+
+export const runBacktest = createServerFn({ method: "POST" })
+  .validator((raw: unknown): { symbol: string; interval: Interval; rule: "sma-cross" | "rsi"; params: { fast: number; slow: number; rsiPeriod: number; buy: number; sell: number; costBps: number } } => {
+    const body = raw as { symbol?: string; interval?: string; rule?: string; fast?: unknown; slow?: unknown; rsiPeriod?: unknown; buy?: unknown; sell?: unknown; costBps?: unknown };
+    const interval = String(body.interval ?? "1d");
+    if (!INTERVALS.includes(interval as Interval)) throw new Error("Unknown timeframe");
+    const rule = body.rule === "rsi" ? "rsi" : body.rule === "sma-cross" ? "sma-cross" : null;
+    if (!rule) throw new Error("Choose a rule");
+    const num = (value: unknown, fallback: number) => {
+      const next = Number(value);
+      return Number.isFinite(next) ? next : fallback;
+    };
+    return {
+      symbol: cleanSymbol(body.symbol),
+      interval: interval as Interval,
+      rule,
+      params: {
+        fast: Math.min(50, Math.max(2, Math.round(num(body.fast, 10)))),
+        slow: Math.min(200, Math.max(5, Math.round(num(body.slow, 30)))),
+        rsiPeriod: Math.min(50, Math.max(2, Math.round(num(body.rsiPeriod, 14)))),
+        buy: num(body.buy, 30),
+        sell: num(body.sell, 70),
+        costBps: Math.min(100, Math.max(0, num(body.costBps, 2))),
+      },
+    };
+  })
+  .handler(async ({ data }) => {
+    const { runBacktest: run } = await import("./research.server");
+    return run(data);
+  });
+
+export const getResearchReport = createServerFn({ method: "GET" })
+  .validator((raw: unknown) => ({ symbol: cleanSymbol((raw as { symbol?: string })?.symbol) }))
+  .handler(async ({ data }) => {
+    const { researchReport } = await import("./research.server");
+    return researchReport(data.symbol);
+  });
+
+export const getStrategies = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { listStrategies } = await import("./research.server");
+    return listStrategies(context.userId);
+  });
+
+export const saveStrategy = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { name?: string; symbol?: string; interval?: string; rule?: string; params?: string };
+    return {
+      name: String(body.name ?? ""),
+      symbol: cleanSymbol(body.symbol),
+      interval: String(body.interval ?? "1d"),
+      rule: String(body.rule ?? ""),
+      params: String(body.params ?? ""),
+    };
+  })
+  .handler(async ({ context, data }) => {
+    const { saveStrategy: save } = await import("./research.server");
+    await save(context.userId, data);
+    return { ok: true };
+  });
+
+export const deleteStrategy = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const id = Number((raw as { id?: unknown })?.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error("Unknown strategy");
+    return { id };
+  })
+  .handler(async ({ context, data }) => {
+    const { deleteStrategy: remove } = await import("./research.server");
+    await remove(context.userId, data.id);
+    return { ok: true };
+  });
+
+export const getCommunity = createServerFn({ method: "GET" }).handler(async () => {
+  const { listPosts } = await import("./community.server");
+  return listPosts(null);
+});
+
+export const getCommunityMine = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { listPosts } = await import("./community.server");
+    return listPosts(context.userId);
+  });
+
+export const createPost = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { symbol?: string; title?: string; body?: string };
+    return { symbol: cleanSymbol(body.symbol), title: String(body.title ?? ""), body: String(body.body ?? "") };
+  })
+  .handler(async ({ context, data }) => {
+    const { createPost: create } = await import("./community.server");
+    await create(context.userId, data.symbol, data.title, data.body);
+    return { ok: true };
+  });
+
+export const commentPost = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { id?: unknown; body?: string };
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error("Unknown post");
+    return { id, body: String(body.body ?? "") };
+  })
+  .handler(async ({ context, data }) => {
+    const { commentPost: comment } = await import("./community.server");
+    await comment(context.userId, data.id, data.body);
+    return { ok: true };
+  });
+
+export const togglePostLike = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const id = Number((raw as { id?: unknown })?.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error("Unknown post");
+    return { id };
+  })
+  .handler(async ({ context, data }) => {
+    const { toggleLike } = await import("./community.server");
+    await toggleLike(context.userId, data.id);
+    return { ok: true };
+  });
+
+export const reportPost = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { id?: unknown; reason?: string };
+    const id = Number(body.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error("Unknown post");
+    return { id, reason: String(body.reason ?? "") };
+  })
+  .handler(async ({ context, data }) => {
+    const { reportPost: report } = await import("./community.server");
+    await report(context.userId, data.id, data.reason);
+    return { ok: true };
+  });
+
+export const hidePost = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const id = Number((raw as { id?: unknown })?.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error("Unknown post");
+    return { id };
+  })
+  .handler(async ({ context, data }) => {
+    const { hidePost: hide } = await import("./community.server");
+    await hide(context.userId, data.id);
+    return { ok: true };
+  });
+
+export const deletePost = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const id = Number((raw as { id?: unknown })?.id);
+    if (!Number.isInteger(id) || id <= 0) throw new Error("Unknown post");
+    return { id };
+  })
+  .handler(async ({ context, data }) => {
+    const { deleteOwnPost } = await import("./community.server");
+    await deleteOwnPost(context.userId, data.id);
+    return { ok: true };
+  });
+
+
 
 

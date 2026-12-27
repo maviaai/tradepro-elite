@@ -14,6 +14,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AlertsRouteImport } from './routes/alerts'
 import { Route as AnalysisRouteImport } from './routes/analysis'
 import { Route as CalendarRouteImport } from './routes/calendar'
+import { Route as CommunityRouteImport } from './routes/community'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ForexRouteImport } from './routes/forex'
 import { Route as ForgotRouteImport } from './routes/forgot'
@@ -21,16 +22,20 @@ import { Route as GoldRouteImport } from './routes/gold'
 import { Route as HoldingsRouteImport } from './routes/holdings'
 import { Route as IdeasRouteImport } from './routes/ideas'
 import { Route as InboxRouteImport } from './routes/inbox'
+import { Route as IntelRouteImport } from './routes/intel'
 import { Route as JournalRouteImport } from './routes/journal'
+import { Route as LabRouteImport } from './routes/lab'
 import { Route as LegalRouteImport } from './routes/legal'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MarketsRouteImport } from './routes/markets'
 import { Route as MetalsRouteImport } from './routes/metals'
+import { Route as MtfRouteImport } from './routes/mtf'
 import { Route as NewsRouteImport } from './routes/news'
 import { Route as OrdersRouteImport } from './routes/orders'
 import { Route as PlanRouteImport } from './routes/plan'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RegisterRouteImport } from './routes/register'
+import { Route as ReportRouteImport } from './routes/report'
 import { Route as RiskRouteImport } from './routes/risk'
 import { Route as ScannerRouteImport } from './routes/scanner'
 import { Route as ScreenerRouteImport } from './routes/screener'
@@ -65,6 +70,11 @@ const AnalysisRoute = AnalysisRouteImport.update({
 const CalendarRoute = CalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CommunityRoute = CommunityRouteImport.update({
+  id: '/community',
+  path: '/community',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DashboardRoute = DashboardRouteImport.update({
@@ -102,9 +112,19 @@ const InboxRoute = InboxRouteImport.update({
   path: '/inbox',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IntelRoute = IntelRouteImport.update({
+  id: '/intel',
+  path: '/intel',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const JournalRoute = JournalRouteImport.update({
   id: '/journal',
   path: '/journal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LabRoute = LabRouteImport.update({
+  id: '/lab',
+  path: '/lab',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LegalRoute = LegalRouteImport.update({
@@ -125,6 +145,11 @@ const MarketsRoute = MarketsRouteImport.update({
 const MetalsRoute = MetalsRouteImport.update({
   id: '/metals',
   path: '/metals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MtfRoute = MtfRouteImport.update({
+  id: '/mtf',
+  path: '/mtf',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NewsRoute = NewsRouteImport.update({
@@ -150,6 +175,11 @@ const ProfileRoute = ProfileRouteImport.update({
 const RegisterRoute = RegisterRouteImport.update({
   id: '/register',
   path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportRoute = ReportRouteImport.update({
+  id: '/report',
+  path: '/report',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RiskRoute = RiskRouteImport.update({
@@ -209,6 +239,7 @@ export interface FileRoutesByFullPath {
   '/alerts': typeof AlertsRoute
   '/analysis': typeof AnalysisRoute
   '/calendar': typeof CalendarRoute
+  '/community': typeof CommunityRoute
   '/dashboard': typeof DashboardRoute
   '/forex': typeof ForexRoute
   '/forgot': typeof ForgotRoute
@@ -216,16 +247,20 @@ export interface FileRoutesByFullPath {
   '/holdings': typeof HoldingsRoute
   '/ideas': typeof IdeasRoute
   '/inbox': typeof InboxRoute
+  '/intel': typeof IntelRoute
   '/journal': typeof JournalRoute
+  '/lab': typeof LabRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/markets': typeof MarketsRoute
   '/metals': typeof MetalsRoute
+  '/mtf': typeof MtfRoute
   '/news': typeof NewsRoute
   '/orders': typeof OrdersRoute
   '/plan': typeof PlanRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
+  '/report': typeof ReportRoute
   '/risk': typeof RiskRoute
   '/scanner': typeof ScannerRoute
   '/screener': typeof ScreenerRoute
@@ -243,6 +278,7 @@ export interface FileRoutesByTo {
   '/alerts': typeof AlertsRoute
   '/analysis': typeof AnalysisRoute
   '/calendar': typeof CalendarRoute
+  '/community': typeof CommunityRoute
   '/dashboard': typeof DashboardRoute
   '/forex': typeof ForexRoute
   '/forgot': typeof ForgotRoute
@@ -250,16 +286,20 @@ export interface FileRoutesByTo {
   '/holdings': typeof HoldingsRoute
   '/ideas': typeof IdeasRoute
   '/inbox': typeof InboxRoute
+  '/intel': typeof IntelRoute
   '/journal': typeof JournalRoute
+  '/lab': typeof LabRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/markets': typeof MarketsRoute
   '/metals': typeof MetalsRoute
+  '/mtf': typeof MtfRoute
   '/news': typeof NewsRoute
   '/orders': typeof OrdersRoute
   '/plan': typeof PlanRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
+  '/report': typeof ReportRoute
   '/risk': typeof RiskRoute
   '/scanner': typeof ScannerRoute
   '/screener': typeof ScreenerRoute
@@ -278,6 +318,7 @@ export interface FileRoutesById {
   '/alerts': typeof AlertsRoute
   '/analysis': typeof AnalysisRoute
   '/calendar': typeof CalendarRoute
+  '/community': typeof CommunityRoute
   '/dashboard': typeof DashboardRoute
   '/forex': typeof ForexRoute
   '/forgot': typeof ForgotRoute
@@ -285,16 +326,20 @@ export interface FileRoutesById {
   '/holdings': typeof HoldingsRoute
   '/ideas': typeof IdeasRoute
   '/inbox': typeof InboxRoute
+  '/intel': typeof IntelRoute
   '/journal': typeof JournalRoute
+  '/lab': typeof LabRoute
   '/legal': typeof LegalRoute
   '/login': typeof LoginRoute
   '/markets': typeof MarketsRoute
   '/metals': typeof MetalsRoute
+  '/mtf': typeof MtfRoute
   '/news': typeof NewsRoute
   '/orders': typeof OrdersRoute
   '/plan': typeof PlanRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
+  '/report': typeof ReportRoute
   '/risk': typeof RiskRoute
   '/scanner': typeof ScannerRoute
   '/screener': typeof ScreenerRoute
@@ -314,6 +359,7 @@ export interface FileRouteTypes {
     | '/alerts'
     | '/analysis'
     | '/calendar'
+    | '/community'
     | '/dashboard'
     | '/forex'
     | '/forgot'
@@ -321,16 +367,20 @@ export interface FileRouteTypes {
     | '/holdings'
     | '/ideas'
     | '/inbox'
+    | '/intel'
     | '/journal'
+    | '/lab'
     | '/legal'
     | '/login'
     | '/markets'
     | '/metals'
+    | '/mtf'
     | '/news'
     | '/orders'
     | '/plan'
     | '/profile'
     | '/register'
+    | '/report'
     | '/risk'
     | '/scanner'
     | '/screener'
@@ -348,6 +398,7 @@ export interface FileRouteTypes {
     | '/alerts'
     | '/analysis'
     | '/calendar'
+    | '/community'
     | '/dashboard'
     | '/forex'
     | '/forgot'
@@ -355,16 +406,20 @@ export interface FileRouteTypes {
     | '/holdings'
     | '/ideas'
     | '/inbox'
+    | '/intel'
     | '/journal'
+    | '/lab'
     | '/legal'
     | '/login'
     | '/markets'
     | '/metals'
+    | '/mtf'
     | '/news'
     | '/orders'
     | '/plan'
     | '/profile'
     | '/register'
+    | '/report'
     | '/risk'
     | '/scanner'
     | '/screener'
@@ -382,6 +437,7 @@ export interface FileRouteTypes {
     | '/alerts'
     | '/analysis'
     | '/calendar'
+    | '/community'
     | '/dashboard'
     | '/forex'
     | '/forgot'
@@ -389,16 +445,20 @@ export interface FileRouteTypes {
     | '/holdings'
     | '/ideas'
     | '/inbox'
+    | '/intel'
     | '/journal'
+    | '/lab'
     | '/legal'
     | '/login'
     | '/markets'
     | '/metals'
+    | '/mtf'
     | '/news'
     | '/orders'
     | '/plan'
     | '/profile'
     | '/register'
+    | '/report'
     | '/risk'
     | '/scanner'
     | '/screener'
@@ -417,6 +477,7 @@ export interface RootRouteChildren {
   AlertsRoute: typeof AlertsRoute
   AnalysisRoute: typeof AnalysisRoute
   CalendarRoute: typeof CalendarRoute
+  CommunityRoute: typeof CommunityRoute
   DashboardRoute: typeof DashboardRoute
   ForexRoute: typeof ForexRoute
   ForgotRoute: typeof ForgotRoute
@@ -424,16 +485,20 @@ export interface RootRouteChildren {
   HoldingsRoute: typeof HoldingsRoute
   IdeasRoute: typeof IdeasRoute
   InboxRoute: typeof InboxRoute
+  IntelRoute: typeof IntelRoute
   JournalRoute: typeof JournalRoute
+  LabRoute: typeof LabRoute
   LegalRoute: typeof LegalRoute
   LoginRoute: typeof LoginRoute
   MarketsRoute: typeof MarketsRoute
   MetalsRoute: typeof MetalsRoute
+  MtfRoute: typeof MtfRoute
   NewsRoute: typeof NewsRoute
   OrdersRoute: typeof OrdersRoute
   PlanRoute: typeof PlanRoute
   ProfileRoute: typeof ProfileRoute
   RegisterRoute: typeof RegisterRoute
+  ReportRoute: typeof ReportRoute
   RiskRoute: typeof RiskRoute
   ScannerRoute: typeof ScannerRoute
   ScreenerRoute: typeof ScreenerRoute
@@ -481,6 +546,13 @@ declare module '@tanstack/react-router' {
       path: '/calendar'
       fullPath: '/calendar'
       preLoaderRoute: typeof CalendarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/community': {
+      id: '/community'
+      path: '/community'
+      fullPath: '/community'
+      preLoaderRoute: typeof CommunityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/dashboard': {
@@ -532,11 +604,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InboxRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/intel': {
+      id: '/intel'
+      path: '/intel'
+      fullPath: '/intel'
+      preLoaderRoute: typeof IntelRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/journal': {
       id: '/journal'
       path: '/journal'
       fullPath: '/journal'
       preLoaderRoute: typeof JournalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lab': {
+      id: '/lab'
+      path: '/lab'
+      fullPath: '/lab'
+      preLoaderRoute: typeof LabRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/legal': {
@@ -565,6 +651,13 @@ declare module '@tanstack/react-router' {
       path: '/metals'
       fullPath: '/metals'
       preLoaderRoute: typeof MetalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/mtf': {
+      id: '/mtf'
+      path: '/mtf'
+      fullPath: '/mtf'
+      preLoaderRoute: typeof MtfRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/news': {
@@ -600,6 +693,13 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/register'
       preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/report': {
+      id: '/report'
+      path: '/report'
+      fullPath: '/report'
+      preLoaderRoute: typeof ReportRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/risk': {
@@ -681,6 +781,7 @@ const rootRouteChildren: RootRouteChildren = {
   AlertsRoute: AlertsRoute,
   AnalysisRoute: AnalysisRoute,
   CalendarRoute: CalendarRoute,
+  CommunityRoute: CommunityRoute,
   DashboardRoute: DashboardRoute,
   ForexRoute: ForexRoute,
   ForgotRoute: ForgotRoute,
@@ -688,16 +789,20 @@ const rootRouteChildren: RootRouteChildren = {
   HoldingsRoute: HoldingsRoute,
   IdeasRoute: IdeasRoute,
   InboxRoute: InboxRoute,
+  IntelRoute: IntelRoute,
   JournalRoute: JournalRoute,
+  LabRoute: LabRoute,
   LegalRoute: LegalRoute,
   LoginRoute: LoginRoute,
   MarketsRoute: MarketsRoute,
   MetalsRoute: MetalsRoute,
+  MtfRoute: MtfRoute,
   NewsRoute: NewsRoute,
   OrdersRoute: OrdersRoute,
   PlanRoute: PlanRoute,
   ProfileRoute: ProfileRoute,
   RegisterRoute: RegisterRoute,
+  ReportRoute: ReportRoute,
   RiskRoute: RiskRoute,
   ScannerRoute: ScannerRoute,
   ScreenerRoute: ScreenerRoute,

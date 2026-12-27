@@ -35,6 +35,11 @@ const GROUPS = [
     label: "Research",
     items: [
       { to: "/analysis", label: "Analysis" },
+      { to: "/intel", label: "Intelligence" },
+      { to: "/mtf", label: "Timeframes" },
+      { to: "/lab", label: "Lab" },
+      { to: "/report", label: "Report" },
+      { to: "/community", label: "Community" },
       { to: "/alerts", label: "Alerts" },
       { to: "/ideas", label: "Ideas" },
       { to: "/calendar", label: "Calendar" },
@@ -238,6 +243,9 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
             ["/metals", "Metals"],
             ["/watchlist", "Watchlist"],
             ["/analysis", "Analysis"],
+            ["/intel", "Intelligence"],
+            ["/lab", "Lab"],
+            ["/community", "Community"],
             ["/calendar", "Calendar"],
             ["/news", "News"],
             ["/risk", "Calculators"],
@@ -288,7 +296,7 @@ function ThemeToggle() {
   );
 }
 
-const PAGES: { to: "/" | "/workspace" | "/dashboard" | "/watchlist" | "/markets" | "/screener" | "/scanner" | "/forex" | "/gold" | "/silver" | "/calendar" | "/news" | "/journal" | "/alerts" | "/ideas" | "/holdings" | "/profile" | "/plan"; label: string }[] = [
+const PAGES: { to: "/" | "/workspace" | "/dashboard" | "/watchlist" | "/markets" | "/screener" | "/scanner" | "/forex" | "/gold" | "/silver" | "/calendar" | "/news" | "/journal" | "/alerts" | "/ideas" | "/holdings" | "/profile" | "/plan" | "/intel" | "/mtf" | "/lab" | "/report" | "/community"; label: string }[] = [
   { to: "/", label: "Board" },
   { to: "/workspace", label: "Workspace" },
   { to: "/dashboard", label: "Account" },
@@ -296,6 +304,11 @@ const PAGES: { to: "/" | "/workspace" | "/dashboard" | "/watchlist" | "/markets"
   { to: "/markets", label: "Markets" },
   { to: "/screener", label: "Screener" },
   { to: "/scanner", label: "Scanner" },
+  { to: "/intel", label: "Intelligence" },
+  { to: "/mtf", label: "Timeframes" },
+  { to: "/lab", label: "Lab" },
+  { to: "/report", label: "Report" },
+  { to: "/community", label: "Community" },
   { to: "/forex", label: "Forex" },
   { to: "/gold", label: "Gold" },
   { to: "/silver", label: "Silver" },
