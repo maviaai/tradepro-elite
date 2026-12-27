@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
@@ -8,6 +8,7 @@ import {
   confirmEmailCode,
   confirmTotpSetup,
   deleteAccount,
+  exportAccount,
   disableTotpSetup,
   getDashboard,
   getSessions,
@@ -213,6 +214,27 @@ function ProfilePage() {
     <AppShell requireAuth>
       <div className="rise mx-auto max-w-xl space-y-4 px-3 py-5">
         <h1 className="text-2xl font-semibold">Profile</h1>
+        <div className="flex flex-wrap gap-2 text-sm">
+          <button
+            type="button"
+            className="h-10 rounded-full border border-line px-3"
+            onClick={() => {
+              void exportAccount()
+                .then((data) => {
+                  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+                  const link = document.createElement("a");
+                  link.href = URL.createObjectURL(blob);
+                  link.download = "tradepro-account.json";
+                  link.click();
+                  URL.revokeObjectURL(link.href);
+                })
+                .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not export"));
+            }}
+          >
+            Download my data
+          </button>
+          <Link to="/plan" className="inline-flex h-10 items-center rounded-full border border-line px-3">Plan</Link>
+        </div>
         {profile && (
           <div className="flex items-center gap-3 text-sm text-muted">
             {profile.avatar ? (

@@ -13,11 +13,36 @@ function JournalPage() {
   const { user } = useCurrentUserState();
   const book = usePoll(user?.id ?? "journal", 20000, () => getDashboard());
   const data = book.data;
+  const [query, setQuery] = useState("");
+  const rows = (data?.closed ?? []).filter((trade) => `${trade.symbol} ${trade.display} ${trade.strategy} ${trade.notes}`.toLowerCase().includes(query.trim().toLowerCase()));
+
+  function downloadCsv() {
+    const header = ["symbol", "side", "quantity", "entry", "exit", "pnl", "strategy", "opened", "closed", "hours"];
+    const lines = rows.map((trade) => {
+      const hours = trade.openedAt ? ((new Date(trade.closedAt).getTime() - new Date(trade.openedAt).getTime()) / 3_600_000).toFixed(2) : "";
+      return [trade.symbol, trade.side, trade.quantity, trade.entry, trade.exit ?? "", trade.pnl, trade.strategy, trade.openedAt, trade.closedAt, hours]
+        .map((value) => `"${String(value).replaceAll('"', '""')}"`)
+        .join(",");
+    });
+    const blob = new Blob([[header.join(","), ...lines].join("\n")], { type: "text/csv" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "tradepro-journal.csv";
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
 
   return (
     <AppShell requireAuth>
       <div className="mx-auto max-w-screen-lg space-y-4 px-3 py-4">
-        <h1 className="text-2xl font-semibold">Journal</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl font-semibold">Journal</h1>
+          <div className="flex gap-2">
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search symbol or note" className="h-10 rounded-md border border-line bg-surface px-3 text-sm" />
+            <button type="button" onClick={downloadCsv} className="h-10 rounded-full border border-line px-3 text-sm">CSV</button>
+          </div>
+        </div>
+        <p className="text-xs text-faint">These rows are paper fills on this account, not a broker statement. CSV is generated in the browser.</p>
         {data && (
           <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <Stat label="Win rate" value={`${data.analytics.winRate.toFixed(1)}%`} />
@@ -40,10 +65,10 @@ function JournalPage() {
           </section>
         )}
         <section className="space-y-3">
-          {(data?.closed ?? []).map((trade) => (
+          {rows.map((trade) => (
             <Entry key={trade.id} trade={trade} onSaved={() => book.reload()} />
           ))}
-          {(data?.closed.length ?? 0) === 0 && <p className="text-sm text-muted">Closed paper trades will land here with notes and a strategy tag.</p>}
+          {data && rows.length === 0 && <p className="text-sm text-muted">No closed paper trades match.</p>}
         </section>
         <p className="text-xs text-faint">
           Chart screenshots download from the chart toolbar onto this device. They are not stored on the server. <Link to="/trade/$symbol" params={{ symbol: "EURUSD" }} className="text-gold">Open a chart</Link>
@@ -70,6 +95,7 @@ function Entry({
     pnl: number;
     strategy: string;
     notes: string;
+    openedAt: string;
     closedAt: string;
   };
   onSaved: () => void;
@@ -77,6 +103,7 @@ function Entry({
   const [notes, setNotes] = useState(trade.notes);
   const [strategy, setStrategy] = useState(trade.strategy);
   const planned = trade.stopLoss && trade.takeProfit ? Math.abs(trade.takeProfit - trade.entry) / Math.abs(trade.entry - trade.stopLoss) : null;
+  const hours = trade.openedAt ? (new Date(trade.closedAt).getTime() - new Date(trade.openedAt).getTime()) / 3_600_000 : null;
   return (
     <article className="rounded-lg border border-line bg-surface p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -89,6 +116,7 @@ function Entry({
       <p className="mt-1 text-xs text-muted">
         {trade.quantity} units · entry {trade.entry} · exit {trade.exit ?? "—"} · stop {trade.stopLoss ?? "—"} · target {trade.takeProfit ?? "—"}
         {planned != null && Number.isFinite(planned) ? ` · planned R ${planned.toFixed(2)}` : ""}
+        {hours != null && Number.isFinite(hours) ? ` · ${hours.toFixed(1)}h open` : ""}
         · {trade.closedAt.slice(0, 16).replace("T", " ")}
       </p>
       <div className="mt-3 grid gap-2 sm:grid-cols-[10rem_1fr]">

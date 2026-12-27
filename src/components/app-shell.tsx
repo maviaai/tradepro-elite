@@ -23,6 +23,7 @@ const GROUPS = [
     items: [
       { to: "/markets", label: "All markets" },
       { to: "/screener", label: "Screener" },
+      { to: "/scanner", label: "Scanner" },
       { to: "/forex", label: "Forex" },
       { to: "/gold", label: "Gold" },
       { to: "/silver", label: "Silver" },
@@ -179,6 +180,7 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
                 <span className="text-sm">TradePro</span>
               </Link>
               <MarketSearch />
+              <CommandSearch />
               <div className="ml-auto flex items-center gap-2 text-xs text-muted">
                 <span className={cn("meta-pill inline-flex", open ? "text-up" : "text-down")}>{open ? "FX open" : "FX closed"}</span>
                 <span className="meta-pill hidden xl:inline-flex">{sessions.join(" · ") || "—"}</span>
@@ -228,6 +230,7 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
             ["/", "Board"],
             ["/workspace", "Workspace"],
             ["/screener", "Screener"],
+            ["/scanner", "Scanner"],
             ["/alerts", "Alerts"],
             ["/ideas", "Ideas"],
             ["/holdings", "Holdings"],
@@ -282,6 +285,87 @@ function ThemeToggle() {
     >
       {light ? "Dark" : "Light"}
     </button>
+  );
+}
+
+const PAGES: { to: "/" | "/workspace" | "/dashboard" | "/watchlist" | "/markets" | "/screener" | "/scanner" | "/forex" | "/gold" | "/silver" | "/calendar" | "/news" | "/journal" | "/alerts" | "/ideas" | "/holdings" | "/profile" | "/plan"; label: string }[] = [
+  { to: "/", label: "Board" },
+  { to: "/workspace", label: "Workspace" },
+  { to: "/dashboard", label: "Account" },
+  { to: "/watchlist", label: "Watchlist" },
+  { to: "/markets", label: "Markets" },
+  { to: "/screener", label: "Screener" },
+  { to: "/scanner", label: "Scanner" },
+  { to: "/forex", label: "Forex" },
+  { to: "/gold", label: "Gold" },
+  { to: "/silver", label: "Silver" },
+  { to: "/calendar", label: "Calendar" },
+  { to: "/news", label: "News" },
+  { to: "/journal", label: "Journal" },
+  { to: "/alerts", label: "Alerts" },
+  { to: "/ideas", label: "Ideas" },
+  { to: "/holdings", label: "Holdings" },
+  { to: "/profile", label: "Profile" },
+  { to: "/plan", label: "Plan" },
+];
+
+function CommandSearch() {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setOpen(true);
+      }
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [open]);
+
+  const q = query.trim().toLowerCase();
+  const pages = PAGES.filter((item) => item.label.toLowerCase().includes(q)).slice(0, 6);
+  const markets = INSTRUMENTS.filter((item) => `${item.display} ${item.name} ${item.symbol}`.toLowerCase().includes(q)).slice(0, 6);
+
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="hidden h-9 items-center rounded-full border border-line px-3 text-xs text-muted md:inline-flex">
+        Jump
+        <span className="ml-2 text-faint">⌘K</span>
+      </button>
+      {open && (
+        <div className="fixed inset-0 z-50 grid place-items-start bg-bg/70 px-3 pt-20" onClick={() => setOpen(false)}>
+          <div className="panel mx-auto w-full max-w-lg p-3" onClick={(event) => event.stopPropagation()}>
+            <input ref={inputRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Symbol or page" className="h-11 w-full rounded-md border border-line bg-bg px-3" />
+            <ul className="mt-2">
+              {markets.map((item) => (
+                <li key={item.symbol}>
+                  <Link to="/trade/$symbol" params={{ symbol: item.symbol }} className="flex justify-between rounded-md px-2 py-2 text-sm hover:bg-raised" onClick={() => setOpen(false)}>
+                    <span>{item.display}</span>
+                    <span className="text-xs text-muted">{item.name}</span>
+                  </Link>
+                </li>
+              ))}
+              {pages.map((item) => (
+                <li key={item.to}>
+                  <Link to={item.to} className="block rounded-md px-2 py-2 text-sm text-muted hover:bg-raised hover:text-fg" onClick={() => setOpen(false)}>
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+              {markets.length === 0 && pages.length === 0 && <li className="px-2 py-3 text-sm text-muted">No match.</li>}
+            </ul>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

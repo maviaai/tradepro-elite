@@ -68,6 +68,37 @@ function ensureSchema() {
       )
     `);
     await sql.query(`alter table preferences add column if not exists widgets text not null default ''`);
+    await sql.query(`
+      create table if not exists desks (
+        id serial primary key,
+        user_id text not null,
+        name text not null,
+        widgets text not null default '',
+        sort integer not null default 0,
+        created_at timestamptz not null default now()
+      )
+    `);
+    await sql.query(`create index if not exists desks_user_idx on desks (user_id, sort)`);
+    await sql.query(`
+      create table if not exists chart_templates (
+        id serial primary key,
+        user_id text not null,
+        name text not null,
+        payload text not null,
+        created_at timestamptz not null default now()
+      )
+    `);
+    await sql.query(`
+      create table if not exists recent_markets (
+        user_id text not null,
+        symbol text not null,
+        seen_at timestamptz not null default now(),
+        primary key (user_id, symbol)
+      )
+    `);
+    await sql.query(`alter table price_alerts add column if not exists kind text not null default 'price'`);
+    await sql.query(`alter table price_alerts add column if not exists change_pct numeric`);
+    await sql.query(`alter table price_alerts add column if not exists expires_at timestamptz`);
   })().catch((err) => {
     schemaReady = null;
     throw err;
@@ -112,21 +143,43 @@ function mids(quotes: Quote[]) {
 
 async function sweepAlerts(userId: string, quotes: Quote[]) {
   const sql = await getSql();
-  const open = await sql<{ id: number; symbol: string; price: string; direction: string }>`
-    select id, symbol, price::text, direction from price_alerts
+  const open = await sql<{
+    id: number;
+    symbol: string;
+    price: string;
+    direction: string;
+    kind: string | null;
+    change_pct: string | null;
+    expires_at: unknown;
+  }>`
+    select id, symbol, price::text, direction, kind, change_pct::text, expires_at
+    from price_alerts
     where user_id = ${userId} and paused = false and fired_at is null
   `;
+  const now = Date.now();
   for (const row of open) {
-    const mid = quotes.find((quote) => quote.symbol === row.symbol)?.mid;
-    if (mid == null) continue;
-    const level = num(row.price);
-    const hit = row.direction === "above" ? mid >= level : mid <= level;
+    if (row.expires_at && new Date(iso(row.expires_at)).getTime() < now) continue;
+    const quote = quotes.find((item) => item.symbol === row.symbol);
+    const kind = row.kind === "change" ? "change" : "price";
+    let hit = false;
+    let detail = "";
+    if (kind === "change") {
+      if (quote?.changePct == null || row.change_pct == null) continue;
+      const level = num(row.change_pct);
+      hit = row.direction === "above" ? quote.changePct >= level : quote.changePct <= level;
+      detail = `Day change ${quote.changePct.toFixed(2)}% is ${row.direction} ${level}%.`;
+    } else {
+      if (quote?.mid == null) continue;
+      const level = num(row.price);
+      hit = row.direction === "above" ? quote.mid >= level : quote.mid <= level;
+      detail = `Published mid ${quote.mid} is ${row.direction} ${level}.`;
+    }
     if (!hit) continue;
     await sql`update price_alerts set fired_at = now() where id = ${row.id} and user_id = ${userId} and fired_at is null`;
     const name = getInstrument(row.symbol)?.display ?? row.symbol;
     await sql`
       insert into notifications (user_id, kind, title, body)
-      values (${userId}, 'alert', ${`${name} alert`}, ${`Published mid ${mid} is ${row.direction} ${level}. This is not a broker alert.`})
+      values (${userId}, 'alert', ${`${name} alert`}, ${`${detail} This is not a broker alert.`})
     `;
   }
 }
@@ -149,8 +202,11 @@ export async function workspace(userId: string) {
     direction: string;
     paused: boolean;
     fired_at: unknown;
+    kind: string | null;
+    change_pct: string | null;
+    expires_at: unknown;
   }>`
-    select id, symbol, price::text, direction, paused, fired_at
+    select id, symbol, price::text, direction, paused, fired_at, kind, change_pct::text, expires_at
     from price_alerts where user_id = ${userId} order by fired_at nulls first, id desc
   `;
   const holdings = await sql<{
@@ -169,6 +225,20 @@ export async function workspace(userId: string) {
   const prefs = await sql<{ widgets: string }>`select widgets from preferences where user_id = ${userId}`;
   const saved = (prefs[0]?.widgets ?? "").split(",").map((item) => item.trim()).filter((item) => ALLOWED.has(item));
   const widgets = saved.length ? [...new Set(saved)] : WIDGETS.map((item) => item.id);
+  await sql`
+    insert into desks (user_id, name, widgets, sort)
+    select ${userId}, 'Main', ${widgets.join(",")}, 0
+    where not exists (select 1 from desks where user_id = ${userId})
+  `;
+  const deskRows = await sql<{ id: number; name: string; widgets: string }>`
+    select id, name, widgets from desks where user_id = ${userId} order by sort, id
+  `;
+  const recent = await sql<{ symbol: string; seen_at: unknown }>`
+    select symbol, seen_at from recent_markets where user_id = ${userId} order by seen_at desc limit 8
+  `;
+  const templates = await sql<{ id: number; name: string; payload: string; created_at: unknown }>`
+    select id, name, payload, created_at from chart_templates where user_id = ${userId} order by id desc limit 12
+  `;
   const marks = mids(board.quotes);
   return {
     lists: lists.map((list) => ({
@@ -184,6 +254,9 @@ export async function workspace(userId: string) {
       direction: row.direction,
       paused: Boolean(row.paused),
       firedAt: row.fired_at ? iso(row.fired_at) : null,
+      kind: row.kind === "change" ? "change" : "price",
+      changePct: row.change_pct == null ? null : num(row.change_pct),
+      expiresAt: row.expires_at ? iso(row.expires_at) : null,
     })),
     holdings: holdings.map((row) => {
       const inst = getInstrument(row.symbol);
@@ -211,6 +284,22 @@ export async function workspace(userId: string) {
       createdAt: iso(row.created_at),
     })),
     widgets,
+    desks: deskRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      widgets: row.widgets.split(",").map((item) => item.trim()).filter((item) => ALLOWED.has(item)),
+    })),
+    recent: recent.map((row) => ({
+      symbol: row.symbol,
+      display: getInstrument(row.symbol)?.display ?? row.symbol,
+      seenAt: iso(row.seen_at),
+    })),
+    templates: templates.map((row) => ({
+      id: row.id,
+      name: row.name,
+      payload: row.payload,
+      createdAt: iso(row.created_at),
+    })),
     quotes: board.quotes,
   };
 }
@@ -286,17 +375,30 @@ export async function moveWatchSymbol(userId: string, id: number, symbol: string
   }
 }
 
-export async function createAlert(userId: string, symbol: string, price: number, direction: "above" | "below") {
+export async function createAlert(
+  userId: string,
+  symbol: string,
+  price: number,
+  direction: "above" | "below",
+  extra?: { kind?: "price" | "change"; changePct?: number; hours?: number },
+) {
   await requireUser(userId);
   const inst = getInstrument(symbol);
   if (!inst) throw new Error("Unknown market");
-  if (!(price > 0) || price > 1e9) throw new Error("Enter a price above zero");
+  const kind = extra?.kind === "change" ? "change" : "price";
+  if (kind === "price" && (!(price > 0) || price > 1e9)) throw new Error("Enter a price above zero");
+  const changePct = extra?.changePct;
+  if (kind === "change" && (changePct == null || !Number.isFinite(changePct) || Math.abs(changePct) > 50)) {
+    throw new Error("Enter a day-change between -50 and 50 percent");
+  }
+  const hours = extra?.hours;
+  const expires = hours && hours > 0 && hours <= 24 * 90 ? new Date(Date.now() + hours * 3600_000).toISOString() : null;
   const sql = await getSql();
   const count = await sql<{ n: string }>`select count(*)::text as n from price_alerts where user_id = ${userId} and fired_at is null`;
   if (num(count[0]?.n) >= 30) throw new Error("Thirty open alerts is the limit");
   await sql`
-    insert into price_alerts (user_id, symbol, price, direction)
-    values (${userId}, ${inst.symbol}, ${price}, ${direction})
+    insert into price_alerts (user_id, symbol, price, direction, kind, change_pct, expires_at)
+    values (${userId}, ${inst.symbol}, ${kind === "change" ? 0 : price}, ${direction}, ${kind}, ${kind === "change" ? changePct : null}, ${expires})
   `;
 }
 
@@ -355,13 +457,119 @@ export async function deleteIdea(userId: string, id: number) {
   await sql`delete from ideas where id = ${id} and user_id = ${userId}`;
 }
 
-export async function saveWidgets(userId: string, ids: string[]) {
+export async function saveWidgets(userId: string, ids: string[], deskId?: number) {
   await requireUser(userId);
   const clean = [...new Set(ids.filter((id) => ALLOWED.has(id)))];
   if (!clean.length) throw new Error("Keep at least one section");
+  const joined = clean.join(",");
   const sql = await getSql();
   await sql`
-    insert into preferences (user_id, widgets) values (${userId}, ${clean.join(",")})
-    on conflict (user_id) do update set widgets = ${clean.join(",")}, updated_at = now()
+    insert into preferences (user_id, widgets) values (${userId}, ${joined})
+    on conflict (user_id) do update set widgets = ${joined}, updated_at = now()
+  `;
+  if (deskId) {
+    const rows = await sql`update desks set widgets = ${joined} where id = ${deskId} and user_id = ${userId} returning id`;
+    if (!rows.length) throw new Error("That workspace is not on this account");
+  }
+}
+
+export async function createDesk(userId: string, name: string) {
+  await requireUser(userId);
+  const clean = name.trim().slice(0, 40);
+  if (clean.length < 2) throw new Error("Name the workspace");
+  const sql = await getSql();
+  const count = await sql<{ n: string }>`select count(*)::text as n from desks where user_id = ${userId}`;
+  if (num(count[0]?.n) >= 6) throw new Error("Six workspaces is the limit");
+  await sql`
+    insert into desks (user_id, name, widgets, sort)
+    values (${userId}, ${clean}, ${WIDGETS.map((item) => item.id).join(",")}, ${num(count[0]?.n)})
   `;
 }
+
+export async function renameDesk(userId: string, id: number, name: string) {
+  await requireUser(userId);
+  const clean = name.trim().slice(0, 40);
+  if (clean.length < 2) throw new Error("Name the workspace");
+  const sql = await getSql();
+  const rows = await sql`update desks set name = ${clean} where id = ${id} and user_id = ${userId} returning id`;
+  if (!rows.length) throw new Error("That workspace is not on this account");
+}
+
+export async function deleteDesk(userId: string, id: number) {
+  await requireUser(userId);
+  const sql = await getSql();
+  const count = await sql<{ n: string }>`select count(*)::text as n from desks where user_id = ${userId}`;
+  if (num(count[0]?.n) <= 1) throw new Error("Keep at least one workspace");
+  const rows = await sql`delete from desks where id = ${id} and user_id = ${userId} returning id`;
+  if (!rows.length) throw new Error("That workspace is not on this account");
+}
+
+export async function listRecent(userId: string) {
+  await requireUser(userId);
+  const sql = await getSql();
+  const recent = await sql<{ symbol: string; seen_at: unknown }>`
+    select symbol, seen_at from recent_markets where user_id = ${userId} order by seen_at desc limit 8
+  `;
+  return recent.map((row) => ({
+    symbol: row.symbol,
+    display: getInstrument(row.symbol)?.display ?? row.symbol,
+    seenAt: iso(row.seen_at),
+  }));
+}
+
+export async function touchRecent(userId: string, symbol: string) {
+  await requireUser(userId);
+  const inst = getInstrument(symbol);
+  if (!inst) return;
+  const sql = await getSql();
+  await sql`
+    insert into recent_markets (user_id, symbol, seen_at) values (${userId}, ${inst.symbol}, now())
+    on conflict (user_id, symbol) do update set seen_at = now()
+  `;
+}
+
+export async function saveChartTemplate(userId: string, name: string, payload: string) {
+  await requireUser(userId);
+  const clean = name.trim().slice(0, 40);
+  if (clean.length < 2) throw new Error("Name the template");
+  const body = payload.slice(0, 4000);
+  if (!body.startsWith("{")) throw new Error("The template could not be read");
+  const sql = await getSql();
+  const count = await sql<{ n: string }>`select count(*)::text as n from chart_templates where user_id = ${userId}`;
+  if (num(count[0]?.n) >= 12) throw new Error("Twelve templates is the limit");
+  await sql`insert into chart_templates (user_id, name, payload) values (${userId}, ${clean}, ${body})`;
+}
+
+export async function deleteChartTemplate(userId: string, id: number) {
+  await requireUser(userId);
+  const sql = await getSql();
+  await sql`delete from chart_templates where id = ${id} and user_id = ${userId}`;
+}
+
+export async function scanIndicators(symbols: string[]) {
+  const unique = [...new Set(symbols.map((symbol) => symbol.toUpperCase()))].filter((symbol) => getInstrument(symbol)).slice(0, 8);
+  if (!unique.length) throw new Error("Choose at least one known market");
+  const { loadCandles } = await import("./market-data.server");
+  const { rsi, sma, macd, lastFinite } = await import("./indicators");
+  const rows = [];
+  for (const symbol of unique) {
+    const frame = await loadCandles(symbol, "1d");
+    const closes = frame.candles.map((candle) => candle.close);
+    const macdHist = lastFinite(macd(closes).hist);
+    const fast = lastFinite(sma(closes, 20));
+    const slow = lastFinite(sma(closes, 50));
+    rows.push({
+      symbol,
+      display: getInstrument(symbol)?.display ?? symbol,
+      bars: frame.candles.length,
+      rsi: lastFinite(rsi(closes, 14)),
+      sma20: fast,
+      sma50: slow,
+      smaState: fast == null || slow == null ? null : fast >= slow ? "SMA 20 above SMA 50" : "SMA 20 below SMA 50",
+      macdHist,
+      note: frame.note,
+    });
+  }
+  return { interval: "1d" as const, scanned: rows.length, rows };
+}
+

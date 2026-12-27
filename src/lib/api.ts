@@ -613,16 +613,24 @@ export const moveWatchSymbol = createServerFn({ method: "POST" })
 
 export const createPriceAlert = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((raw: unknown) => {
-    const body = raw as { symbol?: string; price?: unknown; direction?: string };
+  .validator((raw: unknown): { symbol: string; price: number; direction: "above" | "below"; kind: "price" | "change"; changePct: number | null; hours: number | null } => {
+    const body = raw as { symbol?: string; price?: unknown; direction?: string; kind?: string; changePct?: unknown; hours?: unknown };
     const direction = body.direction === "below" ? "below" : body.direction === "above" ? "above" : null;
+    const kind = body.kind === "change" ? "change" : "price";
     const price = Number(body.price);
-    if (!direction || !Number.isFinite(price)) throw new Error("Enter a level and a side");
-    return { symbol: cleanSymbol(body.symbol), price, direction } as const;
+    const changePct = body.changePct == null || body.changePct === "" ? null : Number(body.changePct);
+    const hours = body.hours == null || body.hours === "" ? null : Number(body.hours);
+    if (!direction) throw new Error("Enter a level and a side");
+    if (kind === "price" && !Number.isFinite(price)) throw new Error("Enter a price");
+    return { symbol: cleanSymbol(body.symbol), price: Number.isFinite(price) ? price : 0, direction, kind, changePct, hours };
   })
   .handler(async ({ context, data }) => {
     const { createAlert } = await import("./workspace.server");
-    await createAlert(context.userId, data.symbol, data.price, data.direction);
+    await createAlert(context.userId, data.symbol, data.price, data.direction, {
+      kind: data.kind,
+      changePct: data.changePct ?? undefined,
+      hours: data.hours ?? undefined,
+    });
     return { ok: true };
   });
 
@@ -695,14 +703,110 @@ export const deleteIdea = createServerFn({ method: "POST" })
 export const saveWidgets = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((raw: unknown) => {
-    const ids = (raw as { ids?: unknown })?.ids;
-    if (!Array.isArray(ids)) throw new Error("Choose the sections");
-    return { ids: ids.map((id) => String(id)) };
+    const body = raw as { ids?: unknown; deskId?: unknown };
+    if (!Array.isArray(body.ids)) throw new Error("Choose the sections");
+    const deskId = body.deskId == null || body.deskId === "" ? undefined : Number(body.deskId);
+    if (deskId != null && (!Number.isInteger(deskId) || deskId <= 0)) throw new Error("Unknown workspace");
+    return { ids: body.ids.map((id) => String(id)), deskId };
   })
   .handler(async ({ context, data }) => {
     const { saveWidgets: save } = await import("./workspace.server");
-    await save(context.userId, data.ids);
+    await save(context.userId, data.ids, data.deskId);
     return { ok: true };
   });
+
+export const createDesk = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ name: String((raw as { name?: string })?.name ?? "") }))
+  .handler(async ({ context, data }) => {
+    const { createDesk: create } = await import("./workspace.server");
+    await create(context.userId, data.name);
+    return { ok: true };
+  });
+
+export const renameDesk = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ id: listId(raw), name: String((raw as { name?: string })?.name ?? "") }))
+  .handler(async ({ context, data }) => {
+    const { renameDesk: rename } = await import("./workspace.server");
+    await rename(context.userId, data.id, data.name);
+    return { ok: true };
+  });
+
+export const deleteDesk = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ id: listId(raw) }))
+  .handler(async ({ context, data }) => {
+    const { deleteDesk: remove } = await import("./workspace.server");
+    await remove(context.userId, data.id);
+    return { ok: true };
+  });
+
+export const getRecentMarkets = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { listRecent } = await import("./workspace.server");
+    return listRecent(context.userId);
+  });
+
+export const touchRecent = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ symbol: cleanSymbol((raw as { symbol?: string })?.symbol) }))
+  .handler(async ({ context, data }) => {
+    const { touchRecent: touch } = await import("./workspace.server");
+    await touch(context.userId, data.symbol);
+    return { ok: true };
+  });
+
+export const saveChartTemplate = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { name?: string; payload?: string };
+    return { name: String(body.name ?? ""), payload: String(body.payload ?? "") };
+  })
+  .handler(async ({ context, data }) => {
+    const { saveChartTemplate: save } = await import("./workspace.server");
+    await save(context.userId, data.name, data.payload);
+    return { ok: true };
+  });
+
+export const deleteChartTemplate = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ id: listId(raw) }))
+  .handler(async ({ context, data }) => {
+    const { deleteChartTemplate: remove } = await import("./workspace.server");
+    await remove(context.userId, data.id);
+    return { ok: true };
+  });
+
+export const scanIndicators = createServerFn({ method: "POST" })
+  .validator((raw: unknown) => {
+    const symbols = (raw as { symbols?: unknown })?.symbols;
+    if (!Array.isArray(symbols)) throw new Error("Choose markets to scan");
+    return { symbols: symbols.map((symbol) => cleanSymbol(symbol)).slice(0, 8) };
+  })
+  .handler(async ({ data }) => {
+    const { scanIndicators: scan } = await import("./workspace.server");
+    return scan(data.symbols);
+  });
+
+export const exportAccount = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { workspace } = await import("./workspace.server");
+    const data = await workspace(context.userId);
+    return {
+      exportedAt: new Date().toISOString(),
+      note: "Watchlists, alerts, manual holdings, ideas, and chart templates belong to this login. Manual holdings are not a broker statement. Paper trades stay on the journal.",
+      lists: data.lists,
+      alerts: data.alerts,
+      holdings: data.holdings,
+      ideas: data.ideas,
+      desks: data.desks,
+      templates: data.templates,
+      recent: data.recent,
+    };
+  });
+
 
 

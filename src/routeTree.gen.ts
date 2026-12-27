@@ -28,9 +28,11 @@ import { Route as MarketsRouteImport } from './routes/markets'
 import { Route as MetalsRouteImport } from './routes/metals'
 import { Route as NewsRouteImport } from './routes/news'
 import { Route as OrdersRouteImport } from './routes/orders'
+import { Route as PlanRouteImport } from './routes/plan'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as RiskRouteImport } from './routes/risk'
+import { Route as ScannerRouteImport } from './routes/scanner'
 import { Route as ScreenerRouteImport } from './routes/screener'
 import { Route as SilverRouteImport } from './routes/silver'
 import { Route as WalletRouteImport } from './routes/wallet'
@@ -135,6 +137,11 @@ const OrdersRoute = OrdersRouteImport.update({
   path: '/orders',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PlanRoute = PlanRouteImport.update({
+  id: '/plan',
+  path: '/plan',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -148,6 +155,11 @@ const RegisterRoute = RegisterRouteImport.update({
 const RiskRoute = RiskRouteImport.update({
   id: '/risk',
   path: '/risk',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ScannerRoute = ScannerRouteImport.update({
+  id: '/scanner',
+  path: '/scanner',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ScreenerRoute = ScreenerRouteImport.update({
@@ -211,9 +223,11 @@ export interface FileRoutesByFullPath {
   '/metals': typeof MetalsRoute
   '/news': typeof NewsRoute
   '/orders': typeof OrdersRoute
+  '/plan': typeof PlanRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
   '/risk': typeof RiskRoute
+  '/scanner': typeof ScannerRoute
   '/screener': typeof ScreenerRoute
   '/silver': typeof SilverRoute
   '/wallet': typeof WalletRoute
@@ -243,9 +257,11 @@ export interface FileRoutesByTo {
   '/metals': typeof MetalsRoute
   '/news': typeof NewsRoute
   '/orders': typeof OrdersRoute
+  '/plan': typeof PlanRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
   '/risk': typeof RiskRoute
+  '/scanner': typeof ScannerRoute
   '/screener': typeof ScreenerRoute
   '/silver': typeof SilverRoute
   '/wallet': typeof WalletRoute
@@ -276,9 +292,11 @@ export interface FileRoutesById {
   '/metals': typeof MetalsRoute
   '/news': typeof NewsRoute
   '/orders': typeof OrdersRoute
+  '/plan': typeof PlanRoute
   '/profile': typeof ProfileRoute
   '/register': typeof RegisterRoute
   '/risk': typeof RiskRoute
+  '/scanner': typeof ScannerRoute
   '/screener': typeof ScreenerRoute
   '/silver': typeof SilverRoute
   '/wallet': typeof WalletRoute
@@ -310,9 +328,11 @@ export interface FileRouteTypes {
     | '/metals'
     | '/news'
     | '/orders'
+    | '/plan'
     | '/profile'
     | '/register'
     | '/risk'
+    | '/scanner'
     | '/screener'
     | '/silver'
     | '/wallet'
@@ -342,9 +362,11 @@ export interface FileRouteTypes {
     | '/metals'
     | '/news'
     | '/orders'
+    | '/plan'
     | '/profile'
     | '/register'
     | '/risk'
+    | '/scanner'
     | '/screener'
     | '/silver'
     | '/wallet'
@@ -374,9 +396,11 @@ export interface FileRouteTypes {
     | '/metals'
     | '/news'
     | '/orders'
+    | '/plan'
     | '/profile'
     | '/register'
     | '/risk'
+    | '/scanner'
     | '/screener'
     | '/silver'
     | '/wallet'
@@ -407,9 +431,11 @@ export interface RootRouteChildren {
   MetalsRoute: typeof MetalsRoute
   NewsRoute: typeof NewsRoute
   OrdersRoute: typeof OrdersRoute
+  PlanRoute: typeof PlanRoute
   ProfileRoute: typeof ProfileRoute
   RegisterRoute: typeof RegisterRoute
   RiskRoute: typeof RiskRoute
+  ScannerRoute: typeof ScannerRoute
   ScreenerRoute: typeof ScreenerRoute
   SilverRoute: typeof SilverRoute
   WalletRoute: typeof WalletRoute
@@ -555,6 +581,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrdersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/plan': {
+      id: '/plan'
+      path: '/plan'
+      fullPath: '/plan'
+      preLoaderRoute: typeof PlanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
@@ -574,6 +607,13 @@ declare module '@tanstack/react-router' {
       path: '/risk'
       fullPath: '/risk'
       preLoaderRoute: typeof RiskRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/scanner': {
+      id: '/scanner'
+      path: '/scanner'
+      fullPath: '/scanner'
+      preLoaderRoute: typeof ScannerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/screener': {
@@ -655,9 +695,11 @@ const rootRouteChildren: RootRouteChildren = {
   MetalsRoute: MetalsRoute,
   NewsRoute: NewsRoute,
   OrdersRoute: OrdersRoute,
+  PlanRoute: PlanRoute,
   ProfileRoute: ProfileRoute,
   RegisterRoute: RegisterRoute,
   RiskRoute: RiskRoute,
+  ScannerRoute: ScannerRoute,
   ScreenerRoute: ScreenerRoute,
   SilverRoute: SilverRoute,
   WalletRoute: WalletRoute,

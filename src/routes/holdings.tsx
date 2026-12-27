@@ -18,6 +18,8 @@ function HoldingsPage() {
   const [busy, setBusy] = useState(false);
   const rows = desk.data?.holdings ?? [];
   const total = rows.reduce((sum, row) => sum + (row.pnl ?? 0), 0);
+  const notionals = rows.map((row) => ({ ...row, notional: row.mark != null ? row.quantity * row.mark : 0 }));
+  const notionalSum = notionals.reduce((sum, row) => sum + row.notional, 0);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -46,6 +48,23 @@ function HoldingsPage() {
           </p>
         </div>
         <p className="num text-sm text-muted">Open difference on recorded longs: {fmt(total)} USD</p>
+        {notionalSum > 0 && (
+          <section className="panel p-4">
+            <h2 className="text-lg">Recorded exposure</h2>
+            <p className="mt-1 text-xs text-faint">Share of quantity times the published mid. Not a broker allocation.</p>
+            <ul className="mt-3 space-y-2">
+              {notionals.filter((row) => row.notional > 0).map((row) => (
+                <li key={row.id} className="grid grid-cols-[6rem_1fr_4rem] items-center gap-2 text-sm">
+                  <span>{row.display}</span>
+                  <span className="h-2 overflow-hidden rounded-full bg-raised">
+                    <span className="block h-full bg-gold" style={{ width: `${Math.max(4, (row.notional / notionalSum) * 100)}%` }} />
+                  </span>
+                  <span className="num text-right text-muted">{((row.notional / notionalSum) * 100).toFixed(0)}%</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <form onSubmit={onSubmit} className="panel grid gap-2 p-4 sm:grid-cols-2">
           <select value={symbol} onChange={(event) => setSymbol(event.target.value)} className="h-11 rounded-md border border-line bg-bg px-3">
             {INSTRUMENTS.map((item) => (

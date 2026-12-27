@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { TerminalChart, type ChartType } from "@/components/terminal-chart";
 import { Quality } from "@/routes/index";
-import { closePosition, getBoard, getCandles, getDashboard, placeOrder, savePrefs } from "@/lib/api";
+import { closePosition, getBoard, getCandles, getDashboard, placeOrder, saveChartTemplate, savePrefs, touchRecent } from "@/lib/api";
 import { readFrame, ruleSummary } from "@/lib/analysis";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { fmt, fmtPct } from "@/lib/format";
@@ -34,6 +34,10 @@ function TradePage() {
     }
     localStorage.setItem("tpe-chart-type", chartType);
   }, [chartType]);
+  useEffect(() => {
+    if (!user || !inst) return;
+    void touchRecent({ data: { symbol: inst.symbol } }).catch(() => undefined);
+  }, [user?.id, inst?.symbol]);
   const board = usePoll("board", 20000, () => getBoard());
   const candles = usePoll(`${symbol}:${interval}`, 30000, () => getCandles({ data: { symbol, interval } }));
   const book = usePoll(user ? `${user.id}:book` : "off", 20000, () => (user ? getDashboard() : Promise.resolve(null)));
@@ -113,6 +117,23 @@ function TradePage() {
                 }}
               >
                 Save
+              </button>
+              <button
+                type="button"
+                className="h-9 shrink-0 rounded-md px-2 text-xs text-muted"
+                onClick={() => {
+                  if (!user) {
+                    toast.error("Sign in to keep a template on the account");
+                    return;
+                  }
+                  const name = window.prompt("Template name", `${inst.display} ${interval}`);
+                  if (!name) return;
+                  void saveChartTemplate({ data: { name, payload: JSON.stringify({ symbol, interval, chartType, layout }) } })
+                    .then(() => toast.success("Template saved on this account"))
+                    .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not save the template"));
+                }}
+              >
+                Template
               </button>
               <button
                 type="button"

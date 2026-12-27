@@ -40,6 +40,7 @@ function AdminPage() {
           <>
             <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <Stat label="Users" value={String(data.stats.users)} />
+              <Stat label="New 7 days" value={String(data.users.filter((person) => Date.now() - new Date(person.createdAt).getTime() < 7 * 86_400_000).length)} />
               <Stat label="Active" value={String(data.stats.active)} />
               <Stat label="Orders" value={String(data.stats.orders)} />
               <Stat label="Open positions" value={String(data.stats.openPositions)} />

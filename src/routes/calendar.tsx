@@ -9,21 +9,41 @@ export const Route = createFileRoute("/calendar")({ component: CalendarPage });
 function CalendarPage() {
   const calendar = usePoll("cal", 10 * 60_000, () => getCalendar());
   const [impact, setImpact] = useState("All");
+  const [country, setCountry] = useState("All");
   const [query, setQuery] = useState("");
+  const countries = useMemo(() => [...new Set((calendar.data?.events ?? []).map((event) => event.country).filter(Boolean))].sort(), [calendar.data]);
   const rows = useMemo(() => {
     return (calendar.data?.events ?? []).filter((event) => {
       if (impact !== "All" && event.impact !== impact) return false;
+      if (country !== "All" && event.country !== country) return false;
       const blob = `${event.title} ${event.country}`.toLowerCase();
       return blob.includes(query.trim().toLowerCase());
     });
-  }, [calendar.data, impact, query]);
+  }, [calendar.data, impact, country, query]);
+  const next = useMemo(() => {
+    const now = Date.now();
+    return (calendar.data?.events ?? [])
+      .filter((event) => event.impact === "High" && new Date(event.date).getTime() > now)
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0];
+  }, [calendar.data]);
 
   return (
     <AppShell>
       <div className="mx-auto max-w-screen-xl space-y-3 px-3 py-4">
         <h1 className="text-2xl font-semibold">Economic calendar</h1>
+        {next && (
+          <p className="text-sm text-muted">
+            Next high-impact print: {next.country} {next.title} · {formatWhen(next.date)} · {countdown(next.date)}
+          </p>
+        )}
         <div className="flex flex-wrap gap-2">
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search CPI, NFP, Fed…" className="h-11 flex-1 rounded-md border border-line bg-surface px-3 sm:max-w-xs" />
+          <select value={country} onChange={(event) => setCountry(event.target.value)} className="h-11 rounded-md border border-line bg-surface px-3">
+            <option value="All">All regions</option>
+            {countries.map((item) => (
+              <option key={item} value={item}>{item}</option>
+            ))}
+          </select>
           {["All", "High", "Medium", "Low"].map((level) => (
             <button key={level} type="button" onClick={() => setImpact(level)} className={impact === level ? "h-11 rounded-md bg-raised px-3 text-sm" : "h-11 rounded-md px-3 text-sm text-muted"}>
               {level}
@@ -67,6 +87,15 @@ function CalendarPage() {
       </div>
     </AppShell>
   );
+}
+
+function countdown(value: string) {
+  const ms = new Date(value).getTime() - Date.now();
+  if (!Number.isFinite(ms) || ms < 0) return "";
+  const hours = Math.floor(ms / 3_600_000);
+  const days = Math.floor(hours / 24);
+  if (days > 0) return `in ${days}d ${hours % 24}h`;
+  return `in ${hours}h`;
 }
 
 function formatWhen(value: string) {

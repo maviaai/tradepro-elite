@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell } from "@/components/app-shell";
-import { getDashboard } from "@/lib/api";
+import { getDashboard, getRecentMarkets } from "@/lib/api";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { fmt } from "@/lib/format";
 import { usePoll } from "@/lib/use-poll";
@@ -15,6 +15,7 @@ function windowPnl(rows: { pnl: number; closedAt: string }[], days: number) {
 function DashboardPage() {
   const { user } = useCurrentUserState();
   const book = usePoll(user?.id ?? "dash", 15000, () => getDashboard());
+  const recent = usePoll(user?.id ? `${user.id}:recent` : "recent-off", 30000, () => (user ? getRecentMarkets() : Promise.resolve([])));
   const data = book.data;
   const day = data ? windowPnl(data.closed, 1) : 0;
   const week = data ? windowPnl(data.closed, 7) : 0;
@@ -88,6 +89,17 @@ function DashboardPage() {
                 ))}
                 {data.analytics.months.length === 0 && <li className="text-sm text-muted">No closed paper trades yet.</li>}
               </ul>
+            </section>
+            <section className="rounded-lg border border-line">
+              <h2 className="border-b border-line px-3 py-2 font-semibold">Recently viewed</h2>
+              <div className="flex flex-wrap gap-2 px-3 py-3">
+                {(recent.data ?? []).map((row) => (
+                  <Link key={row.symbol} to="/trade/$symbol" params={{ symbol: row.symbol }} className="rounded-full border border-line px-3 py-1 text-sm hover:text-gold">
+                    {row.display}
+                  </Link>
+                ))}
+                {(recent.data ?? []).length === 0 && <p className="text-sm text-muted">Charts you open while signed in show up here.</p>}
+              </div>
             </section>
             <section className="rounded-lg border border-line">
               <h2 className="border-b border-line px-3 py-2 font-semibold">Open positions</h2>
