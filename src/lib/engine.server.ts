@@ -1302,6 +1302,11 @@ export async function deleteOwnAccount(userId: string, phrase: string, code: str
   await sql`delete from positions where user_id = ${userId}`;
   await sql`delete from ledger where user_id = ${userId}`;
   await sql`delete from wallets where user_id = ${userId}`;
+  await sql`delete from watchlist_items where user_id = ${userId}`;
+  await sql`delete from watchlists where user_id = ${userId}`;
+  await sql`delete from price_alerts where user_id = ${userId}`;
+  await sql`delete from manual_holdings where user_id = ${userId}`;
+  await sql`delete from ideas where user_id = ${userId}`;
   await sql`delete from preferences where user_id = ${userId}`;
   await sql`delete from profiles where user_id = ${userId}`;
   await sql`delete from "user" where id = ${userId}`;

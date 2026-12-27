@@ -315,7 +315,7 @@ export function TerminalChart({
       const fg = pick("--color-fg", "#e7ecef");
       const chart = lc.createChart(hostRef.current, {
         autoSize: true,
-        layout: { background: { type: lc.ColorType.Solid, color: bg }, textColor: muted, fontFamily: "IBM Plex Sans, sans-serif" },
+        layout: { background: { type: lc.ColorType.Solid, color: bg }, textColor: muted, fontFamily: "Outfit, sans-serif" },
         grid: { vertLines: { color: line }, horzLines: { color: line } },
         crosshair: { mode: lc.CrosshairMode.Normal },
         rightPriceScale: { borderColor: line },

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { TerminalChart, type ChartType } from "@/components/terminal-chart";
 import { Quality } from "@/routes/index";
-import { closePosition, getBoard, getCandles, getDashboard, placeOrder } from "@/lib/api";
+import { closePosition, getBoard, getCandles, getDashboard, placeOrder, savePrefs } from "@/lib/api";
 import { readFrame, ruleSummary } from "@/lib/analysis";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { fmt, fmtPct } from "@/lib/format";
@@ -98,6 +98,47 @@ function TradePage() {
                   {n}
                 </button>
               ))}
+              <button
+                type="button"
+                className="h-9 shrink-0 rounded-md px-2 text-xs text-muted"
+                onClick={() => {
+                  if (!user) {
+                    toast.error("Sign in to keep a layout on the account");
+                    return;
+                  }
+                  const payload = JSON.stringify({ symbol, interval, chartType, layout });
+                  void savePrefs({ data: { chartLayout: payload } })
+                    .then(() => toast.success("Layout saved on this account. Drawings stay in this browser."))
+                    .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not save"));
+                }}
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                className="h-9 shrink-0 rounded-md px-2 text-xs text-muted"
+                onClick={() => {
+                  const raw = book.data?.chartLayout;
+                  if (!raw) {
+                    toast.error(user ? "No layout saved on this account" : "Sign in to restore a layout");
+                    return;
+                  }
+                  try {
+                    const saved = JSON.parse(raw) as { symbol?: string; interval?: Interval; chartType?: ChartType; layout?: 1 | 2 | 4 };
+                    if (saved.interval && INTERVALS.includes(saved.interval)) setInterval(saved.interval);
+                    if (saved.chartType) setChartType(saved.chartType);
+                    if (saved.layout === 1 || saved.layout === 2 || saved.layout === 4) setLayout(saved.layout);
+                    if (saved.symbol && saved.symbol !== symbol) {
+                      window.location.assign(`/trade/${saved.symbol}`);
+                    }
+                    toast.success("Layout restored");
+                  } catch {
+                    toast.error("The saved layout could not be read");
+                  }
+                }}
+              >
+                Restore
+              </button>
             </div>
           </div>
           <div className="flex gap-2 overflow-x-auto border-b border-line px-3 py-2 lg:hidden">

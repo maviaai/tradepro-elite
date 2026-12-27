@@ -533,3 +533,176 @@ export const notePasswordChanged = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const getWorkspace = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const { workspace } = await import("./workspace.server");
+    return workspace(context.userId);
+  });
+
+function listId(raw: unknown) {
+  const id = Number((raw as { id?: unknown })?.id);
+  if (!Number.isInteger(id) || id <= 0) throw new Error("Unknown list");
+  return id;
+}
+
+export const createWatchlist = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ name: String((raw as { name?: string })?.name ?? "") }))
+  .handler(async ({ context, data }) => {
+    const { createWatchlist: create } = await import("./workspace.server");
+    await create(context.userId, data.name);
+    return { ok: true };
+  });
+
+export const renameWatchlist = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ id: listId(raw), name: String((raw as { name?: string })?.name ?? "") }))
+  .handler(async ({ context, data }) => {
+    const { renameWatchlist: rename } = await import("./workspace.server");
+    await rename(context.userId, data.id, data.name);
+    return { ok: true };
+  });
+
+export const deleteWatchlist = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ id: listId(raw) }))
+  .handler(async ({ context, data }) => {
+    const { deleteWatchlist: remove } = await import("./workspace.server");
+    await remove(context.userId, data.id);
+    return { ok: true };
+  });
+
+export const addWatchSymbol = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { id?: unknown; symbol?: string };
+    return { id: listId(body), symbol: cleanSymbol(body.symbol) };
+  })
+  .handler(async ({ context, data }) => {
+    const { addWatchSymbol: add } = await import("./workspace.server");
+    await add(context.userId, data.id, data.symbol);
+    return { ok: true };
+  });
+
+export const removeWatchSymbol = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { id?: unknown; symbol?: string };
+    return { id: listId(body), symbol: cleanSymbol(body.symbol) };
+  })
+  .handler(async ({ context, data }) => {
+    const { removeWatchSymbol: remove } = await import("./workspace.server");
+    await remove(context.userId, data.id, data.symbol);
+    return { ok: true };
+  });
+
+export const moveWatchSymbol = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { id?: unknown; symbol?: string; direction?: string };
+    const direction = body.direction === "down" ? "down" : body.direction === "up" ? "up" : null;
+    if (!direction) throw new Error("Unknown direction");
+    return { id: listId(body), symbol: cleanSymbol(body.symbol), direction } as const;
+  })
+  .handler(async ({ context, data }) => {
+    const { moveWatchSymbol: move } = await import("./workspace.server");
+    await move(context.userId, data.id, data.symbol, data.direction);
+    return { ok: true };
+  });
+
+export const createPriceAlert = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { symbol?: string; price?: unknown; direction?: string };
+    const direction = body.direction === "below" ? "below" : body.direction === "above" ? "above" : null;
+    const price = Number(body.price);
+    if (!direction || !Number.isFinite(price)) throw new Error("Enter a level and a side");
+    return { symbol: cleanSymbol(body.symbol), price, direction } as const;
+  })
+  .handler(async ({ context, data }) => {
+    const { createAlert } = await import("./workspace.server");
+    await createAlert(context.userId, data.symbol, data.price, data.direction);
+    return { ok: true };
+  });
+
+export const setPriceAlertPaused = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { id?: unknown; paused?: boolean };
+    return { id: listId(body), paused: Boolean(body.paused) };
+  })
+  .handler(async ({ context, data }) => {
+    const { setAlertPaused } = await import("./workspace.server");
+    await setAlertPaused(context.userId, data.id, data.paused);
+    return { ok: true };
+  });
+
+export const deletePriceAlert = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ id: listId(raw) }))
+  .handler(async ({ context, data }) => {
+    const { deleteAlert } = await import("./workspace.server");
+    await deleteAlert(context.userId, data.id);
+    return { ok: true };
+  });
+
+export const addHolding = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { symbol?: string; quantity?: unknown; entry?: unknown; note?: string };
+    const quantity = Number(body.quantity);
+    const entry = Number(body.entry);
+    if (!Number.isFinite(quantity) || !Number.isFinite(entry)) throw new Error("Enter quantity and entry");
+    return { symbol: cleanSymbol(body.symbol), quantity, entry, note: String(body.note ?? "") };
+  })
+  .handler(async ({ context, data }) => {
+    const { addHolding: add } = await import("./workspace.server");
+    await add(context.userId, data.symbol, data.quantity, data.entry, data.note);
+    return { ok: true };
+  });
+
+export const deleteHolding = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ id: listId(raw) }))
+  .handler(async ({ context, data }) => {
+    const { deleteHolding: remove } = await import("./workspace.server");
+    await remove(context.userId, data.id);
+    return { ok: true };
+  });
+
+export const addIdea = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const body = raw as { symbol?: string; title?: string; body?: string };
+    return { symbol: cleanSymbol(body.symbol), title: String(body.title ?? ""), body: String(body.body ?? "") };
+  })
+  .handler(async ({ context, data }) => {
+    const { addIdea: add } = await import("./workspace.server");
+    await add(context.userId, data.symbol, data.title, data.body);
+    return { ok: true };
+  });
+
+export const deleteIdea = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => ({ id: listId(raw) }))
+  .handler(async ({ context, data }) => {
+    const { deleteIdea: remove } = await import("./workspace.server");
+    await remove(context.userId, data.id);
+    return { ok: true };
+  });
+
+export const saveWidgets = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((raw: unknown) => {
+    const ids = (raw as { ids?: unknown })?.ids;
+    if (!Array.isArray(ids)) throw new Error("Choose the sections");
+    return { ids: ids.map((id) => String(id)) };
+  })
+  .handler(async ({ context, data }) => {
+    const { saveWidgets: save } = await import("./workspace.server");
+    await save(context.userId, data.ids);
+    return { ok: true };
+  });
+
+

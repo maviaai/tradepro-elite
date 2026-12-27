@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { tone } from "@/components/quote-bits";
 import { Quality } from "@/routes/index";
-import { getBoard, getDashboard, toggleFavorite } from "@/lib/api";
+import { addWatchSymbol, createWatchlist, deleteWatchlist, getBoard, getDashboard, getWorkspace, moveWatchSymbol, removeWatchSymbol, renameWatchlist, toggleFavorite } from "@/lib/api";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { fmtPct } from "@/lib/format";
 import { INSTRUMENTS, fmtDigits, getInstrument } from "@/lib/instruments";
@@ -83,6 +83,8 @@ function WatchlistPage() {
     saveLocal(local.filter((item) => item !== symbol));
   }
 
+  if (user) return <AccountWatch />;
+
   return (
     <AppShell>
       <div className="mx-auto max-w-screen-lg space-y-4 px-3 py-5">
@@ -129,6 +131,104 @@ function WatchlistPage() {
           ))}
           {rows.length === 0 && <li className="px-3 py-4 text-sm text-muted">Nothing on this list yet.</li>}
         </ul>
+      </div>
+    </AppShell>
+  );
+}
+
+function AccountWatch() {
+  const desk = usePoll("lists", 20000, () => getWorkspace());
+  const [name, setName] = useState("");
+  const [pick, setPick] = useState("EURUSD");
+  const [busy, setBusy] = useState(false);
+
+  async function run(work: () => Promise<unknown>) {
+    setBusy(true);
+    try {
+      await work();
+      await desk.reload();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not update the list");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AppShell requireAuth>
+      <div className="mx-auto max-w-screen-lg space-y-4 px-3 py-5">
+        <div>
+          <p className="kicker">Watchlist</p>
+          <h1 className="mt-1 text-4xl">Named lists</h1>
+          <p className="mt-2 max-w-2xl text-sm text-muted">
+            Lists stay on this account. Quotes are the same published board as the rest of the desk. The star on Markets still uses the older favorites row.
+          </p>
+        </div>
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(() => createWatchlist({ data: { name } }).then(() => setName("")));
+          }}
+        >
+          <input value={name} onChange={(event) => setName(event.target.value)} placeholder="New list name" className="h-11 flex-1 rounded-md border border-line bg-surface px-3" />
+          <button type="submit" disabled={busy} className="h-11 rounded-full bg-gold px-4 text-sm text-bg disabled:opacity-60">Create</button>
+        </form>
+        {desk.error && <p className="text-sm text-down">{desk.error}</p>}
+        {(desk.data?.lists ?? []).map((list) => (
+          <section key={list.id} className="panel p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg">{list.name}</h2>
+              <div className="flex gap-3 text-xs">
+                <button
+                  type="button"
+                  className="text-muted"
+                  onClick={() => {
+                    const next = window.prompt("Rename list", list.name);
+                    if (next) void run(() => renameWatchlist({ data: { id: list.id, name: next } }));
+                  }}
+                >
+                  Rename
+                </button>
+                <button type="button" className="text-down" onClick={() => void run(() => deleteWatchlist({ data: { id: list.id } }))}>Delete</button>
+              </div>
+            </div>
+            <form
+              className="mt-3 flex gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void run(() => addWatchSymbol({ data: { id: list.id, symbol: pick } }));
+              }}
+            >
+              <select value={pick} onChange={(event) => setPick(event.target.value)} className="h-10 min-w-0 flex-1 rounded-md border border-line bg-bg px-3 text-sm">
+                {INSTRUMENTS.map((item) => (
+                  <option key={item.symbol} value={item.symbol}>{item.display}</option>
+                ))}
+              </select>
+              <button type="submit" disabled={busy} className="h-10 rounded-full border border-line px-3 text-sm">Add</button>
+            </form>
+            <ul className="mt-3 divide-y divide-line">
+              {list.symbols.map((symbol) => {
+                const inst = getInstrument(symbol);
+                const quote = desk.data?.quotes.find((row) => row.symbol === symbol);
+                return (
+                  <li key={symbol} className="flex flex-wrap items-center gap-3 py-2 text-sm">
+                    <Link to="/trade/$symbol" params={{ symbol }} className="min-w-28 font-medium hover:text-gold">{inst?.display ?? symbol}</Link>
+                    <span className="num">{quote?.mid == null || !inst ? "—" : fmtDigits(quote.mid, inst.digits)}</span>
+                    <span className={tone(quote?.changePct)}>{quote?.changePct == null ? "—" : fmtPct(quote.changePct)}</span>
+                    <Quality quote={quote} />
+                    <span className="ml-auto flex gap-2 text-xs text-muted">
+                      <button type="button" onClick={() => void run(() => moveWatchSymbol({ data: { id: list.id, symbol, direction: "up" } }))}>Up</button>
+                      <button type="button" onClick={() => void run(() => moveWatchSymbol({ data: { id: list.id, symbol, direction: "down" } }))}>Down</button>
+                      <button type="button" onClick={() => void run(() => removeWatchSymbol({ data: { id: list.id, symbol } }))}>Remove</button>
+                    </span>
+                  </li>
+                );
+              })}
+              {list.symbols.length === 0 && <li className="py-3 text-sm text-muted">This list is empty.</li>}
+            </ul>
+          </section>
+        ))}
       </div>
     </AppShell>
   );

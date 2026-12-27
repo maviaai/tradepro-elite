@@ -13,6 +13,7 @@ const GROUPS = [
     label: "Desk",
     items: [
       { to: "/", label: "Board" },
+      { to: "/workspace", label: "Workspace" },
       { to: "/dashboard", label: "Account" },
       { to: "/watchlist", label: "Watchlist" },
     ],
@@ -21,6 +22,7 @@ const GROUPS = [
     label: "Markets",
     items: [
       { to: "/markets", label: "All markets" },
+      { to: "/screener", label: "Screener" },
       { to: "/forex", label: "Forex" },
       { to: "/gold", label: "Gold" },
       { to: "/silver", label: "Silver" },
@@ -32,6 +34,8 @@ const GROUPS = [
     label: "Research",
     items: [
       { to: "/analysis", label: "Analysis" },
+      { to: "/alerts", label: "Alerts" },
+      { to: "/ideas", label: "Ideas" },
       { to: "/calendar", label: "Calendar" },
       { to: "/news", label: "News" },
       { to: "/risk", label: "Calculators" },
@@ -42,6 +46,7 @@ const GROUPS = [
     label: "Book",
     items: [
       { to: "/orders", label: "Blotter" },
+      { to: "/holdings", label: "Holdings" },
       { to: "/wallet", label: "Funds" },
       { to: "/inbox", label: "Inbox" },
       { to: "/profile", label: "Profile" },
@@ -221,6 +226,11 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
         <div className="fixed inset-x-3 bottom-20 z-40 max-h-[70vh] overflow-y-auto rounded-lg border border-line bg-surface p-2 shadow-2xl lg:hidden">
           {[
             ["/", "Board"],
+            ["/workspace", "Workspace"],
+            ["/screener", "Screener"],
+            ["/alerts", "Alerts"],
+            ["/ideas", "Ideas"],
+            ["/holdings", "Holdings"],
             ["/silver", "Silver"],
             ["/metals", "Metals"],
             ["/watchlist", "Watchlist"],
