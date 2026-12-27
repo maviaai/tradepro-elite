@@ -65,14 +65,14 @@ function Home() {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-xl">
             <p className="kicker">TradePro Elite</p>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">A private paper desk for forex, gold, and silver.</h1>
-            <p className="mt-2 text-sm text-muted">Published quotes, candlestick history, and a virtual USD book. Nothing on this screen is a live brokerage order.</p>
+            <h1 className="mt-3 max-w-xl text-4xl sm:text-5xl">A private paper desk for forex, gold, and silver.</h1>
+            <p className="mt-3 max-w-md text-sm leading-6 text-muted">Published quotes, candle history, and a virtual USD book. Nothing on this screen is a live order.</p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link to="/trade/$symbol" params={{ symbol: "XAUUSD" }} className="inline-flex h-11 items-center rounded-md bg-gold px-4 text-sm font-semibold text-bg">
+            <Link to="/trade/$symbol" params={{ symbol: "XAUUSD" }} className="inline-flex h-11 items-center rounded-full bg-gold px-5 text-sm font-medium text-bg">
               Open gold chart
             </Link>
-            <Link to="/forex" className="inline-flex h-11 items-center rounded-md border border-line px-4 text-sm">
+            <Link to="/forex" className="inline-flex h-11 items-center rounded-full border border-line px-5 text-sm">
               Forex board
             </Link>
           </div>

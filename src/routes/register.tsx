@@ -62,7 +62,7 @@ function RegisterPage() {
   return (
     <AuthFrame
       title="Create your desk"
-      subtitle="Passwords are hashed and never stored in plaintext. You start with virtual funds only. The verification code is shown on your profile because no mail server is configured."
+      subtitle="Hashed password. Virtual funds. The verification code appears here, because no mail is sent."
     >
       <form className="space-y-3" onSubmit={onSubmit}>
         <Field label="Full name">
@@ -96,7 +96,7 @@ function RegisterPage() {
           <span>I agree to the <Link to="/legal" className="text-fg">privacy notice</Link>.</span>
         </label>
         {error && <p className="text-sm text-down">{error}</p>}
-        <button type="submit" disabled={pending} className="h-11 w-full rounded-md bg-gold font-semibold text-bg disabled:opacity-60">
+        <button type="submit" disabled={pending} className="h-11 w-full rounded-full bg-gold text-sm font-medium text-bg disabled:opacity-60">
           {pending ? "Creating…" : "Create account"}
         </button>
       </form>

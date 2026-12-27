@@ -12,24 +12,37 @@ export function AuthFrame({
   children: ReactNode;
 }) {
   return (
-    <main className="grid min-h-screen place-items-center bg-bg px-4 py-10 text-fg">
-      <div className="w-full max-w-md">
-        <Link to="/welcome" className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight">
+    <main className="auth-stage text-fg">
+      <section className="auth-brand">
+        <Link to="/welcome" className="mb-auto flex items-center gap-3">
           <Mark />
-          <span className="text-gold">TradePro Elite</span>
+          <span className="text-sm tracking-wide">TradePro Elite</span>
         </Link>
-        <h1 className="mt-4 text-2xl font-semibold">{title}</h1>
-        <p className="mt-1 text-sm text-muted">{subtitle}</p>
-        <div className="mt-6 rounded-lg border border-line bg-surface p-4">{children}</div>
-        <p className="mt-4 text-xs text-faint">Paper desk · version {APP_VERSION}</p>
-      </div>
+        <p className="kicker">Private paper desk</p>
+        <h2 className="mt-4">Forex, gold, and silver.</h2>
+        <p className="mt-4 max-w-sm text-sm text-muted">Virtual funds only. Published quotes. No order leaves this desk.</p>
+        <p className="mt-10 text-xs text-faint">Version {APP_VERSION}</p>
+      </section>
+      <section className="flex items-center px-4 py-10 sm:px-8">
+        <div className="mx-auto w-full max-w-md">
+          <Link to="/welcome" className="mb-6 inline-flex items-center gap-2 text-sm lg:hidden">
+            <Mark />
+            <span>TradePro Elite</span>
+          </Link>
+          <h1 className="text-4xl">{title}</h1>
+          <p className="mt-2 text-sm leading-6 text-muted">{subtitle}</p>
+          <div className="mt-6 rounded-lg border border-line p-5">{children}</div>
+        </div>
+      </section>
     </main>
   );
 }
 
 export function Mark() {
   return (
-    <span className="grid h-8 w-8 place-items-center rounded-md bg-gold text-xs font-semibold text-bg">TE</span>
+    <span className="grid h-9 w-9 place-items-center rounded-full border border-gold/50 text-[0.65rem] font-medium tracking-[0.14em] text-gold" aria-hidden>
+      TE
+    </span>
   );
 }
 
@@ -42,7 +55,7 @@ export function Field({
 }) {
   return (
     <label className="block text-sm">
-      <span className="mb-1 block text-muted">{label}</span>
+      <span className="mb-1.5 block text-xs tracking-wide text-muted">{label}</span>
       {children}
     </label>
   );
@@ -71,7 +84,7 @@ export function PasswordField({
           value={value}
           onChange={(event) => onChange(event.target.value)}
         />
-        <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-muted" onClick={() => setShow((v) => !v)}>
+        <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted" onClick={() => setShow((v) => !v)}>
           {show ? "Hide" : "Show"}
         </button>
       </div>

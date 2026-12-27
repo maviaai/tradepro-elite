@@ -17,34 +17,34 @@ function WelcomePage() {
   }
 
   return (
-    <main className="grid min-h-screen place-items-center bg-bg px-4 py-12 text-fg">
-      <div className="w-full max-w-lg">
-        <div className="flex items-center gap-3">
-          <Mark />
-          <div>
-            <p className="text-xs uppercase tracking-[0.22em] text-gold">TradePro Elite</p>
-            <p className="text-xs text-faint">Version {APP_VERSION}</p>
+    <main className="auth-stage text-fg">
+      <section className="auth-brand">
+        <p className="kicker mb-auto">Version {APP_VERSION}</p>
+        <h2>A quieter desk for serious markets.</h2>
+      </section>
+      <section className="flex items-center px-5 py-12 sm:px-10">
+        <div className="mx-auto w-full max-w-md">
+          <div className="flex items-center gap-3">
+            <Mark />
+            <p className="text-sm tracking-wide">TradePro Elite</p>
           </div>
+          <h1 className="mt-8 text-5xl sm:text-6xl">Forex, gold, and silver.</h1>
+          <p className="mt-4 max-w-sm text-sm leading-6 text-muted">
+            A private paper book with published quotes. Create an account to keep positions, or read the board without one.
+          </p>
+          <div className="mt-8 grid gap-3">
+            <Link to="/register" className="inline-flex h-12 items-center justify-center rounded-full bg-gold text-sm font-medium text-bg">
+              Create account
+            </Link>
+            <Link to="/login" className="inline-flex h-12 items-center justify-center rounded-full border border-line text-sm">
+              Sign in
+            </Link>
+          </div>
+          <button type="button" onClick={browse} className="mt-5 text-sm text-muted hover:text-fg">
+            Browse the public board
+          </button>
         </div>
-        <h1 className="mt-8 text-4xl font-semibold tracking-tight">A private desk for forex, gold, and silver.</h1>
-        <p className="mt-3 text-sm text-muted">
-          Create an account to keep a virtual USD book, a watchlist, and a journal. Quotes on the public board stay available without signing in. Nothing here sends a live brokerage order.
-        </p>
-        <div className="mt-8 grid gap-3 sm:grid-cols-2">
-          <Link to="/register" className="inline-flex h-12 items-center justify-center rounded-md bg-gold font-semibold text-bg">
-            Create account
-          </Link>
-          <Link to="/login" className="inline-flex h-12 items-center justify-center rounded-md border border-line font-medium">
-            Sign in
-          </Link>
-        </div>
-        <button type="button" onClick={browse} className="mt-4 text-sm text-muted hover:text-fg">
-          Browse the public board
-        </button>
-        <p className="mt-8 text-xs text-faint">
-          Already registered? Use Sign in. New here? Create account. Password reset stays on the sign-in screen.
-        </p>
-      </div>
+      </section>
     </main>
   );
 }

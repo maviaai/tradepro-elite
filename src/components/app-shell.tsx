@@ -132,17 +132,17 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
   return (
     <div className="desk min-h-screen text-fg">
       <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <aside className="sticky top-0 hidden h-screen flex-col border-r border-line bg-bg/80 px-3 py-4 backdrop-blur lg:flex">
-          <Link to="/" className="flex items-center gap-2 px-2 font-semibold tracking-tight">
+        <aside className="sticky top-0 hidden h-screen flex-col border-r border-line bg-bg/70 px-3 py-5 backdrop-blur lg:flex">
+          <Link to="/" className="flex items-center gap-2.5 px-2">
             <Mark />
-            <span>TradePro Elite</span>
+            <span className="text-sm tracking-wide">TradePro Elite</span>
           </Link>
-          <p className="mt-3 px-2 text-xs text-faint">Paper desk. No live orders leave this app.</p>
-          <nav className="mt-4 flex-1 space-y-4 overflow-y-auto">
+          <p className="mt-3 px-2 text-xs leading-5 text-faint">Paper book. No live order leaves this desk.</p>
+          <nav className="mt-6 flex-1 space-y-5 overflow-y-auto">
             {GROUPS.map((group) => (
               <div key={group.label}>
-                <p className="px-2 text-xs uppercase tracking-wide text-faint">{group.label}</p>
-                <div className="mt-1 space-y-0.5">
+                <p className="px-2 text-[0.65rem] uppercase tracking-[0.18em] text-faint">{group.label}</p>
+                <div className="mt-1.5 space-y-0.5">
                   {group.items.map((item) => {
                     const on = activePath(path, item.to);
                     return (
@@ -150,7 +150,7 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
                         key={item.label}
                         to={item.to}
                         params={"params" in item ? item.params : undefined}
-                        className={cn("block rounded-md px-2 py-2 text-sm", on ? "bg-raised text-fg" : "text-muted hover:text-fg")}
+                        className={cn("nav-link", on && "is-on")}
                       >
                         {item.label}
                       </Link>
@@ -160,35 +160,35 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
               </div>
             ))}
             {role === "admin" && (
-              <Link to="/admin" className={cn("block rounded-md px-2 py-2 text-sm", path.startsWith("/admin") ? "bg-raised text-gold" : "text-gold")}>
+              <Link to="/admin" className={cn("nav-link", path.startsWith("/admin") && "is-on text-gold")}>
                 Admin
               </Link>
             )}
           </nav>
         </aside>
         <div className="min-w-0">
-          <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
-            <div className="flex h-14 items-center gap-2 px-3">
-              <Link to="/" className="flex items-center gap-2 font-semibold tracking-tight lg:hidden">
+          <header className="sticky top-0 z-30 border-b border-line bg-bg/75 backdrop-blur-md">
+            <div className="flex h-16 items-center gap-2 px-3 sm:px-4">
+              <Link to="/" className="flex items-center gap-2 lg:hidden">
                 <Mark />
-                <span>TradePro</span>
+                <span className="text-sm">TradePro</span>
               </Link>
               <MarketSearch />
               <div className="ml-auto flex items-center gap-2 text-xs text-muted">
-                <span className={open ? "text-up" : "text-down"}>{open ? "FX open" : "FX closed"}</span>
-                <span className="hidden xl:inline">{sessions.join(" · ") || "—"}</span>
-                <span className="hidden num md:inline">LN {zone("Europe/London", now)}</span>
-                <span className="num">NY {zone("America/New_York", now)}</span>
-                {user && equity != null && <span className="num hidden text-fg sm:inline">{fmt(equity)} USD</span>}
+                <span className={cn("meta-pill inline-flex", open ? "text-up" : "text-down")}>{open ? "FX open" : "FX closed"}</span>
+                <span className="meta-pill hidden xl:inline-flex">{sessions.join(" · ") || "—"}</span>
+                <span className="num hidden lg:inline">LN {zone("Europe/London", now)}</span>
+                <span className="num hidden sm:inline">NY {zone("America/New_York", now)}</span>
+                {user && equity != null && <span className="num hidden text-fg sm:inline">{fmt(equity)}</span>}
                 <ThemeToggle />
-                <Link to="/inbox" className="rounded-md border border-line px-2 py-1 text-fg">
+                <Link to="/inbox" className="meta-pill hidden text-fg sm:inline-flex">
                   Inbox{unread > 0 ? ` ${unread}` : ""}
                 </Link>
                 <UserButton />
               </div>
             </div>
           </header>
-          <main className="pb-20 lg:pb-6">
+          <main className="pb-28 lg:pb-8">
             {requireAuth && mfa ? (
               <form onSubmit={submitMfa} className="mx-auto mt-10 max-w-sm space-y-3 rounded-lg border border-line bg-surface p-4">
                 <h1 className="text-xl font-semibold">Authenticator</h1>
@@ -202,23 +202,23 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
           </main>
         </div>
       </div>
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-bg lg:hidden">
+      <nav className="dock flex lg:hidden">
         {[
           { to: "/markets", label: "Markets" },
           { to: "/forex", label: "Forex" },
           { to: "/trade/$symbol", label: "Chart", params: { symbol: "XAUUSD" } },
           { to: "/gold", label: "Gold" },
         ].map((item) => (
-          <Link key={item.label} to={item.to} params={"params" in item ? item.params : undefined} className="flex-1 py-3 text-center text-xs text-muted">
+          <Link key={item.label} to={item.to} params={"params" in item ? item.params : undefined}>
             {item.label}
           </Link>
         ))}
-        <button type="button" className="flex-1 py-3 text-xs text-muted" onClick={() => setMore((v) => !v)}>
+        <button type="button" onClick={() => setMore((v) => !v)}>
           More
         </button>
       </nav>
       {more && (
-        <div className="fixed inset-x-3 bottom-16 z-40 max-h-[70vh] overflow-y-auto rounded-lg border border-line bg-surface p-2 lg:hidden">
+        <div className="fixed inset-x-3 bottom-20 z-40 max-h-[70vh] overflow-y-auto rounded-lg border border-line bg-surface p-2 shadow-2xl lg:hidden">
           {[
             ["/", "Board"],
             ["/silver", "Silver"],
@@ -247,10 +247,8 @@ export function AppShell({ children, requireAuth = false }: { children: ReactNod
 
 function Mark() {
   return (
-    <span className="grid h-8 w-8 place-items-center rounded-md bg-gold text-bg" aria-hidden="true">
-      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none">
-        <path d="M4 16V8h4.2c1.7 0 2.8 1 2.8 2.5S9.9 13 8.2 13H4m4.2 0L12 16M14 16V8h6M14 12h4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+    <span className="grid h-8 w-8 place-items-center rounded-full border border-gold/40 text-[0.62rem] tracking-[0.12em] text-gold" aria-hidden>
+      TE
     </span>
   );
 }

@@ -631,7 +631,7 @@ export function TerminalChart({
   return (
     <div ref={wrapRef} className="flex h-full min-h-0 flex-col bg-bg">
       {!compact && (
-        <div className="flex min-w-0 gap-1 overflow-x-auto border-b border-line px-2 py-1">
+        <div className="flex min-w-0 flex-wrap gap-1 border-b border-line px-2 py-1">
           {TYPES.map((item) => (
             <button key={item.id} type="button" onClick={() => onChartType(item.id)} className={item.id === chartType ? "h-9 shrink-0 rounded-md bg-raised px-2 text-xs text-fg" : "h-9 shrink-0 rounded-md px-2 text-xs text-muted"}>
               {item.label}

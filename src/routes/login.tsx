@@ -44,7 +44,7 @@ function LoginPage() {
   }
 
   return (
-    <AuthFrame title="Sign in" subtitle="Use the email or username on the account. Paper funds stay on this book and never leave the desk.">
+    <AuthFrame title="Sign in" subtitle="Email or username. The paper book stays on this account.">
       {!authEnabled && <p className="text-sm text-muted">Sign-in is disabled.</p>}
       {authEnabled && (
         <div className="space-y-3">
@@ -77,7 +77,7 @@ function LoginPage() {
               Remember me on this browser
             </label>
             {error && <p className="text-sm text-down">{error}</p>}
-            <button type="submit" disabled={pending} className="h-11 w-full rounded-md bg-gold font-semibold text-bg disabled:opacity-60">
+            <button type="submit" disabled={pending} className="h-11 w-full rounded-full bg-gold text-sm font-medium text-bg disabled:opacity-60">
               {pending ? "Signing in…" : "Sign in"}
             </button>
           </form>
