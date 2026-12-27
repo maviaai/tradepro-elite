@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
+import { NameDialog } from "@/components/name-dialog";
 import { TerminalChart, type ChartType } from "@/components/terminal-chart";
 import { Quality, plainError, tone } from "@/components/quote-bits";
 import { closePosition, getBoard, getCandles, getDashboard, placeOrder, saveChartTemplate, savePrefs, touchRecent } from "@/lib/api";
@@ -20,6 +21,9 @@ function TradePage() {
   const [interval, setInterval] = useState<Interval>("1h");
   const [chartType, setChartType] = useState<ChartType>("candle");
   const [layout, setLayout] = useState<1 | 2 | 4>(1);
+  const [ticketOpen, setTicketOpen] = useState(false);
+  const [ticketSide, setTicketSide] = useState<"buy" | "sell" | null>(null);
+  const [templateOpen, setTemplateOpen] = useState(false);
   const chartReady = useRef(false);
   useEffect(() => {
     const saved = localStorage.getItem("tpe-chart-type");
@@ -38,6 +42,14 @@ function TradePage() {
     if (!user || !inst) return;
     void touchRecent({ data: { symbol: inst.symbol } }).catch(() => undefined);
   }, [user?.id, inst?.symbol]);
+  useEffect(() => {
+    if (!ticketOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setTicketOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ticketOpen]);
   const board = usePoll("board", 20000, () => getBoard());
   const candles = usePoll(`candles:${symbol}:${interval}`, 30000, () => getCandles({ data: { symbol, interval } }));
   const book = usePoll(user ? `${user.id}:book` : "off", 20000, () => (user ? getDashboard() : Promise.resolve(null)));
@@ -63,10 +75,46 @@ function TradePage() {
 
   const slots = layout === 1 ? [symbol] : layout === 2 ? [symbol, symbol === "XAUUSD" ? "XAGUSD" : "XAUUSD"] : [symbol, "EURUSD", "XAUUSD", "USDJPY"];
 
+  function saveLayout() {
+    if (!user) {
+      toast.error("Sign in to keep a layout on the account");
+      return;
+    }
+    const payload = JSON.stringify({ symbol, interval, chartType, layout });
+    void savePrefs({ data: { chartLayout: payload } })
+      .then(() => toast.success("Layout saved on this account. Drawings stay in this browser."))
+      .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not save"));
+  }
+
+  function restoreLayout() {
+    const raw = book.data?.chartLayout;
+    if (!raw) {
+      toast.error(user ? "No layout saved on this account" : "Sign in to restore a layout");
+      return;
+    }
+    try {
+      const saved = JSON.parse(raw) as { symbol?: string; interval?: Interval; chartType?: ChartType; layout?: 1 | 2 | 4 };
+      if (saved.interval && INTERVALS.includes(saved.interval)) setInterval(saved.interval);
+      if (saved.chartType) setChartType(saved.chartType);
+      if (saved.layout === 1 || saved.layout === 2 || saved.layout === 4) setLayout(saved.layout);
+      if (saved.symbol && saved.symbol !== symbol) {
+        window.location.assign(`/trade/${saved.symbol}`);
+      }
+      toast.success("Layout restored");
+    } catch {
+      toast.error("The saved layout could not be read");
+    }
+  }
+
+  function openTicket(side: "buy" | "sell") {
+    setTicketSide(side);
+    setTicketOpen(true);
+  }
+
   return (
     <AppShell>
-      <div className="grid min-w-0 lg:grid-cols-[16rem_minmax(0,1fr)_20rem]">
-        <aside className="hidden border-r border-line lg:block">
+      <div className={ticketOpen ? "trade-desk is-ticket" : "trade-desk"}>
+        <aside className="trade-watch">
           <p className="px-3 py-2 text-xs uppercase tracking-wide text-faint">Watchlist</p>
           <ul>
             {watch.map((row) => (
@@ -75,96 +123,47 @@ function TradePage() {
                   <span>{row.display}</span>
                   <span className="text-right">
                     <span className="num block">{row.mid == null ? "—" : fmtDigits(row.mid, instOf(row.symbol))}</span>
-                    <span className={tone(row.changePct)}>{row.changePct == null ? "" : fmtPct(row.changePct)}</span>
+                    <span className={tone(row.changePct)}>{row.changePct == null ? "—" : fmtPct(row.changePct)}</span>
                   </span>
                 </Link>
               </li>
             ))}
           </ul>
         </aside>
-        <section className="min-w-0 overflow-hidden border-r border-line">
-          <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-            <div>
-              <h1 className="text-lg font-semibold">{inst.display}</h1>
+        <section className="trade-chart">
+          <div className="trade-toolbar">
+            <div className="trade-id">
+              <h1>{inst.display}</h1>
               <p className="text-xs text-muted">{inst.name}</p>
+              <p className="num text-xl">{quote?.mid == null ? "—" : fmtDigits(quote.mid, inst.digits)}</p>
+              <Quality quote={quote} />
             </div>
-            <p className="num text-xl">{quote?.mid == null ? "—" : fmtDigits(quote.mid, inst.digits)}</p>
-            <Quality quote={quote} />
-            <span className="text-xs text-muted">{quote?.session}</span>
-            <div className="ml-auto flex min-w-0 max-w-full gap-1 overflow-x-auto">
+            <div className="trade-group" role="group" aria-label="Timeframe">
               {INTERVALS.map((item) => (
-                <button key={item} type="button" onClick={() => setInterval(item)} className={item === interval ? "h-9 rounded-md bg-raised px-2 text-xs" : "h-9 rounded-md px-2 text-xs text-muted"}>
+                <button key={item} type="button" aria-pressed={item === interval} onClick={() => setInterval(item)} className={item === interval ? "is-on" : undefined}>
                   {item}
                 </button>
               ))}
+            </div>
+            <div className="trade-group" role="group" aria-label="Layout">
               {([1, 2, 4] as const).map((n) => (
-                <button key={n} type="button" onClick={() => setLayout(n)} className={layout === n ? "h-9 rounded-md bg-raised px-2 text-xs" : "h-9 rounded-md px-2 text-xs text-muted"}>
+                <button key={n} type="button" aria-pressed={layout === n} aria-label={n === 1 ? "One chart" : n === 2 ? "Two charts" : "Four charts"} onClick={() => setLayout(n)} className={layout === n ? "is-on" : undefined}>
                   {n}
                 </button>
               ))}
-              <button
-                type="button"
-                className="h-9 shrink-0 rounded-md px-2 text-xs text-muted"
-                onClick={() => {
-                  if (!user) {
-                    toast.error("Sign in to keep a layout on the account");
-                    return;
-                  }
-                  const payload = JSON.stringify({ symbol, interval, chartType, layout });
-                  void savePrefs({ data: { chartLayout: payload } })
-                    .then(() => toast.success("Layout saved on this account. Drawings stay in this browser."))
-                    .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not save"));
-                }}
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                className="h-9 shrink-0 rounded-md px-2 text-xs text-muted"
-                onClick={() => {
-                  if (!user) {
-                    toast.error("Sign in to keep a template on the account");
-                    return;
-                  }
-                  const name = window.prompt("Template name", `${inst.display} ${interval}`);
-                  if (!name) return;
-                  void saveChartTemplate({ data: { name, payload: JSON.stringify({ symbol, interval, chartType, layout }) } })
-                    .then(() => toast.success("Template saved on this account"))
-                    .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not save the template"));
-                }}
-              >
-                Template
-              </button>
-              <button
-                type="button"
-                className="h-9 shrink-0 rounded-md px-2 text-xs text-muted"
-                onClick={() => {
-                  const raw = book.data?.chartLayout;
-                  if (!raw) {
-                    toast.error(user ? "No layout saved on this account" : "Sign in to restore a layout");
-                    return;
-                  }
-                  try {
-                    const saved = JSON.parse(raw) as { symbol?: string; interval?: Interval; chartType?: ChartType; layout?: 1 | 2 | 4 };
-                    if (saved.interval && INTERVALS.includes(saved.interval)) setInterval(saved.interval);
-                    if (saved.chartType) setChartType(saved.chartType);
-                    if (saved.layout === 1 || saved.layout === 2 || saved.layout === 4) setLayout(saved.layout);
-                    if (saved.symbol && saved.symbol !== symbol) {
-                      window.location.assign(`/trade/${saved.symbol}`);
-                    }
-                    toast.success("Layout restored");
-                  } catch {
-                    toast.error("The saved layout could not be read");
-                  }
-                }}
-              >
-                Restore
-              </button>
             </div>
+            <details className="trade-menu">
+              <summary>Desk</summary>
+              <div>
+                <button type="button" onClick={saveLayout}>Save layout</button>
+                <button type="button" onClick={() => (user ? setTemplateOpen(true) : toast.error("Sign in to keep a template on the account"))}>Template</button>
+                <button type="button" onClick={restoreLayout}>Restore</button>
+              </div>
+            </details>
           </div>
-          <div className="flex gap-2 overflow-x-auto border-b border-line px-3 py-2 lg:hidden">
+          <div className="trade-strip">
             {watch.map((row) => (
-              <Link key={row.symbol} to="/trade/$symbol" params={{ symbol: row.symbol }} className={row.symbol === symbol ? "shrink-0 rounded-md bg-raised px-3 py-2 text-sm" : "shrink-0 rounded-md px-3 py-2 text-sm text-muted"}>
+              <Link key={row.symbol} to="/trade/$symbol" params={{ symbol: row.symbol }} className={row.symbol === symbol ? "is-on" : undefined}>
                 {row.display}
               </Link>
             ))}
@@ -178,13 +177,49 @@ function TradePage() {
           {candles.data && <p className="px-3 py-2 text-xs text-faint">{candles.data.note}</p>}
           {read && <p className="px-3 pb-3 text-xs text-muted">{ruleSummary(inst.display, read, candles.data?.candles ?? [])}</p>}
         </section>
-        <Ticket symbol={symbol} quote={quote} mids={mids} book={book.data} signedIn={Boolean(user)} onDone={() => book.reload()} />
+        {ticketOpen && (
+          <button type="button" className="trade-backdrop xl:hidden" aria-label="Close paper ticket" onClick={() => setTicketOpen(false)} />
+        )}
+        <div className="trade-sheet">
+          <Ticket
+            symbol={symbol}
+            quote={quote}
+            mids={mids}
+            book={book.data}
+            signedIn={Boolean(user)}
+            requestedSide={ticketSide}
+            onClose={() => setTicketOpen(false)}
+            onDone={() => book.reload()}
+          />
+        </div>
+        <div className="trade-action">
+          <button type="button" className="is-buy" onClick={() => openTicket("buy")}>
+            <span>Paper buy</span>
+            <span className="num">{quote?.ask == null ? "—" : fmtDigits(quote.ask, inst.digits)}</span>
+          </button>
+          <button type="button" className="is-sell" onClick={() => openTicket("sell")}>
+            <span>Paper sell</span>
+            <span className="num">{quote?.bid == null ? "—" : fmtDigits(quote.bid, inst.digits)}</span>
+          </button>
+        </div>
       </div>
+      <NameDialog
+        open={templateOpen}
+        title="Save a template"
+        label="Template name"
+        initial={`${inst.display} ${interval}`}
+        confirmLabel="Save"
+        onCancel={() => setTemplateOpen(false)}
+        onSubmit={(name) => {
+          setTemplateOpen(false);
+          void saveChartTemplate({ data: { name, payload: JSON.stringify({ symbol, interval, chartType, layout }) } })
+            .then(() => toast.success("Template saved on this account"))
+            .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not save the template"));
+        }}
+      />
     </AppShell>
   );
-}
-
-function instOf(symbol: string) {
+}function instOf(symbol: string) {
   return getInstrument(symbol)?.digits ?? 2;
 }
 
@@ -299,6 +334,8 @@ function Ticket({
   mids,
   book,
   signedIn,
+  requestedSide,
+  onClose,
   onDone,
 }: {
   symbol: string;
@@ -306,6 +343,8 @@ function Ticket({
   mids: Record<string, number>;
   book: Awaited<ReturnType<typeof getDashboard>> | null;
   signedIn: boolean;
+  requestedSide: "buy" | "sell" | null;
+  onClose: () => void;
   onDone: () => void;
 }) {
   const inst = getInstrument(symbol)!;
@@ -318,6 +357,9 @@ function Ticket({
   const [leverage, setLeverage] = useState(String(Math.min(inst.maxLeverage, book?.defaultLeverage || 30)));
   const [confirm, setConfirm] = useState(false);
   const [pending, setPending] = useState(false);
+  useEffect(() => {
+    if (requestedSide) setSide(requestedSide);
+  }, [requestedSide]);
   const qty = Number(units);
   const ref = orderType === "market" ? (side === "buy" ? quote?.ask ?? quote?.mid : quote?.bid ?? quote?.mid) : Number(price);
   const notion = ref && qty > 0 ? notionalUsd(inst, ref, qty, mids) : null;
@@ -357,6 +399,10 @@ function Ticket({
 
   return (
     <aside className="space-y-3 p-3">
+      <div className="flex items-center justify-between xl:hidden">
+        <p className="text-sm">Paper ticket</p>
+        <button type="button" className="h-11 px-3 text-sm text-muted" onClick={onClose}>Close</button>
+      </div>
       <div className="rounded-lg border border-line bg-surface p-3 text-sm">
         <div className="flex justify-between"><span className="text-muted">Bid</span><span className="num">{quote?.bid == null ? "—" : fmtDigits(quote.bid, inst.digits)}</span></div>
         <div className="flex justify-between"><span className="text-muted">Ask</span><span className="num">{quote?.ask == null ? "—" : fmtDigits(quote.ask, inst.digits)}</span></div>
@@ -377,8 +423,8 @@ function Ticket({
           }}
         >
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={() => setSide("buy")} className={side === "buy" ? "h-11 rounded-md bg-up font-semibold text-bg" : "h-11 rounded-md border border-line"}>Buy</button>
-            <button type="button" onClick={() => setSide("sell")} className={side === "sell" ? "h-11 rounded-md bg-down font-semibold text-bg" : "h-11 rounded-md border border-line"}>Sell</button>
+            <button type="button" aria-pressed={side === "buy"} onClick={() => setSide("buy")} className={side === "buy" ? "h-11 rounded-md bg-up font-medium text-on-accent" : "h-11 rounded-md border border-line"}>Buy</button>
+            <button type="button" aria-pressed={side === "sell"} onClick={() => setSide("sell")} className={side === "sell" ? "h-11 rounded-md bg-down font-medium text-on-accent" : "h-11 rounded-md border border-line"}>Sell</button>
           </div>
           <div className="grid grid-cols-3 gap-1 text-xs">
             {(["market", "limit", "stop"] as const).map((kind) => (
@@ -418,11 +464,14 @@ function Ticket({
         </form>
       )}
       {confirm && (
-        <div className="rounded-lg border border-gold/50 bg-surface p-3 text-sm">
-          <p>Confirm a paper {side} {orderType} of {units} units of {inst.display}. No real money moves and no broker receives this order.</p>
-          <div className="mt-2 flex gap-2">
-            <button type="button" disabled={pending} onClick={() => void submit()} className="h-11 flex-1 rounded-md bg-gold font-semibold text-bg">{pending ? "Sending…" : "Confirm"}</button>
-            <button type="button" onClick={() => setConfirm(false)} className="h-11 flex-1 rounded-md border border-line">Cancel</button>
+        <div className="overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirm(false); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="paper-confirm-title" className="name-dialog text-sm">
+            <h2 id="paper-confirm-title" className="text-2xl">Paper order</h2>
+            <p className="mt-3">Confirm a paper {side} {orderType} of {units} units of {inst.display}. No real money moves and no broker receives this order.</p>
+            <div className="mt-4 flex gap-2">
+              <button type="button" disabled={pending} onClick={() => void submit()} className="btn btn-primary flex-1">{pending ? "Sending…" : "Confirm"}</button>
+              <button type="button" onClick={() => setConfirm(false)} className="btn flex-1 border border-line-strong">Cancel</button>
+            </div>
           </div>
         </div>
       )}

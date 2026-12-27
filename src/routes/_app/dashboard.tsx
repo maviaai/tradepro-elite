@@ -55,17 +55,22 @@ function DashboardPage() {
         {data?.profile.status === "suspended" && <p className="rounded-md border border-down/40 px-3 py-2 text-sm text-down">This account is suspended. New paper orders are blocked.</p>}
         {data && (
           <>
-            <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-              <Stat label="Balance" value={`${fmt(data.balance)} USD`} />
-              <Stat label="Equity" value={`${fmt(data.equity)} USD`} />
-              <Stat label="Free margin" value={`${fmt(data.freeMargin)} USD`} />
-              <Stat label="Used margin" value={`${fmt(data.marginUsed)} USD`} />
-              <Stat label="Open P&L" value={`${fmt(data.unrealized)} USD`} />
-              <Stat label="Closed today" value={`${fmt(day)} USD`} />
-              <Stat label="Closed 7 days" value={`${fmt(week)} USD`} />
-              <Stat label="Closed 30 days" value={`${fmt(month)} USD`} />
+            <section className="panel p-4 sm:p-5">
+              <p className="kicker">Equity</p>
+              <p className="num mt-2 text-4xl">{fmt(data.equity)} <span className="text-base text-muted">USD</span></p>
+              <div className="mt-4 grid grid-cols-3 gap-3 text-sm">
+                <div><p className="text-xs text-muted">Balance</p><p className="num">{fmt(data.balance)}</p></div>
+                <div><p className="text-xs text-muted">Free margin</p><p className="num">{fmt(data.freeMargin)}</p></div>
+                <div><p className="text-xs text-muted">Used margin</p><p className="num">{fmt(data.marginUsed)}</p></div>
+              </div>
             </section>
-            <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Stat label="Open P&L" value={`${fmt(data.unrealized)} USD`} signed={data.unrealized} />
+              <Stat label="Closed today" value={`${fmt(day)} USD`} signed={day} />
+              <Stat label="Closed 7 days" value={`${fmt(week)} USD`} signed={week} />
+              <Stat label="Closed 30 days" value={`${fmt(month)} USD`} signed={month} />
+            </section>
+            <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               <Stat label="Win rate" value={`${data.analytics.winRate.toFixed(1)}%`} />
               <Stat label="Closed trades" value={String(data.analytics.trades)} />
               <Stat label="Average win" value={`${fmt(data.analytics.avgWin)} USD`} />
@@ -167,11 +172,12 @@ function Avatar({ name, src }: { name: string; src?: string }) {
   return <span className="grid h-12 w-12 place-items-center rounded-full bg-raised text-sm font-semibold">{name.slice(0, 1).toUpperCase()}</span>;
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, signed }: { label: string; value: string; signed?: number }) {
+  const color = signed == null || signed === 0 ? "" : signed > 0 ? "text-up" : "text-down";
   return (
     <article className="panel p-3">
       <p className="text-xs text-muted">{label}</p>
-      <p className="num mt-1 text-lg">{value}</p>
+      <p className={`num mt-1 text-lg ${color}`}>{value}</p>
     </article>
   );
 }

@@ -1,8 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
-import { Quality } from "@/components/quote-bits";
-import { tone } from "@/components/quote-bits";
+import { Quality, tone } from "@/components/quote-bits";
 import { getBoard, toggleFavorite } from "@/lib/api";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { fmtPct, fmtPx } from "@/lib/format";
@@ -59,6 +58,7 @@ function MarketsPage() {
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            aria-label="Search markets"
             placeholder="Search EUR, gold, DAX…"
             className="h-11 w-full rounded-xl border border-line-strong bg-surface px-3 sm:w-64"
           />
@@ -74,7 +74,38 @@ function MarketsPage() {
           <button type="button" aria-pressed={onlyFav} onClick={() => setOnlyFav((v) => !v)} className={onlyFav ? "h-11 rounded-full bg-raised px-3 text-sm ring-1 ring-gold/50" : "h-11 rounded-full px-3 text-sm text-muted"}>{onlyFav ? "All names" : "Favorites"}</button>
         </div>
         {board.error && <p className="text-sm text-down">{board.error}</p>}
-        <div className="overflow-x-auto rounded-lg border border-line">
+        {board.loading && !board.data && <p className="text-sm text-muted">Loading published quotes…</p>}
+        {board.data && rows.length === 0 && <p className="text-sm text-muted">No names match this filter.</p>}
+        <ul className="space-y-2 md:hidden">
+          {rows.map((quote) => (
+            <li key={quote.symbol} className="rounded-2xl border border-line bg-surface p-3">
+              <Link to="/trade/$symbol" params={{ symbol: quote.symbol }} className="flex items-center justify-between gap-3">
+                <span>
+                  <span className="block">{quote.display}</span>
+                  <span className="text-xs text-faint">{quote.name}</span>
+                </span>
+                <span className="text-end">
+                  <span className="num block">{quote.mid == null ? "—" : fmtPx(quote.mid)}</span>
+                  <span className={tone(quote.changePct)}>{quote.changePct == null ? "—" : fmtPct(quote.changePct)}</span>
+                </span>
+              </Link>
+              <details className="mt-2 text-xs text-muted">
+                <summary className="h-11 cursor-pointer leading-[2.75rem]">Bid, ask, spread</summary>
+                <p className="num">Bid {quote.bid == null ? "—" : fmtPx(quote.bid)} · Ask {quote.ask == null ? "—" : fmtPx(quote.ask)}</p>
+                <p className="num">Spread {quote.spreadPips == null ? "—" : `${quote.spreadPips.toFixed(1)} pips`}</p>
+                <div className="mt-2 flex items-center gap-2">
+                  <Quality quote={quote} />
+                  {user && (
+                    <button type="button" className={favs.has(quote.symbol) ? "h-11 px-2 text-gold" : "h-11 px-2 text-faint"} onClick={() => { void toggleFavorite({ data: { symbol: quote.symbol } }).then(() => book.reload()); }} aria-label={favs.has(quote.symbol) ? "Remove favorite" : "Add favorite"}>
+                      {favs.has(quote.symbol) ? "★" : "☆"}
+                    </button>
+                  )}
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto rounded-lg border border-line md:block">
           <table className="w-full min-w-[46rem] text-left text-sm">
             <thead className="bg-surface text-xs text-muted">
               <tr>

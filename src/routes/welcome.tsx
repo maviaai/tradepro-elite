@@ -27,6 +27,11 @@ function WelcomePage() {
   return (
     <main className="auth-stage text-fg">
       <section className="auth-brand">
+        <div className="vault-rings" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
         <p className="kicker mb-auto">Version {APP_VERSION}</p>
         <h2>A quieter desk for serious markets.</h2>
       </section>

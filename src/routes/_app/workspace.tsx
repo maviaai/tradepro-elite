@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
+import { NameDialog } from "@/components/name-dialog";
 import { createDesk, deleteDesk, getWorkspace, renameDesk, saveWidgets } from "@/lib/api";
 import { usePoll } from "@/lib/use-poll";
 import { WIDGETS } from "@/lib/widgets";
@@ -13,6 +14,7 @@ function WorkspacePage() {
   const desks = desk.data?.desks ?? [];
   const [active, setActive] = useState<number | null>(null);
   const [name, setName] = useState("");
+  const [renaming, setRenaming] = useState(false);
   const current = desks.find((row) => row.id === active) ?? desks[0];
   const shown = current?.widgets.length ? current.widgets : (desk.data?.widgets ?? WIDGETS.map((item) => item.id));
   const hidden = WIDGETS.filter((item) => !shown.includes(item.id));
@@ -73,10 +75,7 @@ function WorkspacePage() {
               <button
                 type="button"
                 className="h-9 px-2 text-xs text-muted"
-                onClick={() => {
-                  const next = window.prompt("Rename desk", current.name);
-                  if (next) void renameDesk({ data: { id: current.id, name: next } }).then(() => desk.reload()).catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not rename"));
-                }}
+                onClick={() => setRenaming(true)}
               >
                 Rename
               </button>
@@ -156,6 +155,19 @@ function WorkspacePage() {
             </div>
           </section>
         )}
+        <NameDialog
+          open={renaming && Boolean(current)}
+          title="Rename desk"
+          label="Desk name"
+          initial={current?.name ?? ""}
+          onCancel={() => setRenaming(false)}
+          onSubmit={(next) => {
+            const id = current?.id;
+            setRenaming(false);
+            if (id == null) return;
+            void renameDesk({ data: { id, name: next } }).then(() => desk.reload()).catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not rename"));
+          }}
+        />
       </div>
     </AppShell>
   );

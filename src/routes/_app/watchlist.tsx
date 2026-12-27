@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
+import { NameDialog } from "@/components/name-dialog";
 import { Quality, tone } from "@/components/quote-bits";
 import { addWatchSymbol, createWatchlist, deleteWatchlist, getBoard, getDashboard, getWorkspace, moveWatchSymbol, removeWatchSymbol, renameWatchlist, toggleFavorite } from "@/lib/api";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
@@ -140,6 +141,7 @@ function AccountWatch() {
   const [name, setName] = useState("");
   const [pick, setPick] = useState("EURUSD");
   const [busy, setBusy] = useState(false);
+  const [rename, setRename] = useState<{ id: number; name: string } | null>(null);
 
   async function run(work: () => Promise<unknown>) {
     setBusy(true);
@@ -182,10 +184,7 @@ function AccountWatch() {
                 <button
                   type="button"
                   className="text-muted"
-                  onClick={() => {
-                    const next = window.prompt("Rename list", list.name);
-                    if (next) void run(() => renameWatchlist({ data: { id: list.id, name: next } }));
-                  }}
+                  onClick={() => setRename({ id: list.id, name: list.name })}
                 >
                   Rename
                 </button>
@@ -228,6 +227,19 @@ function AccountWatch() {
             </ul>
           </section>
         ))}
+        <NameDialog
+          open={rename != null}
+          title="Rename list"
+          label="List name"
+          initial={rename?.name ?? ""}
+          onCancel={() => setRename(null)}
+          onSubmit={(next) => {
+            const id = rename?.id;
+            setRename(null);
+            if (id == null) return;
+            void run(() => renameWatchlist({ data: { id, name: next } }));
+          }}
+        />
       </div>
     </AppShell>
   );

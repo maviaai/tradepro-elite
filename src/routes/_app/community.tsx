@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
+import { NameDialog } from "@/components/name-dialog";
 import { commentPost, createPost, deletePost, getCommunity, getCommunityMine, hidePost, reportPost, togglePostLike } from "@/lib/api";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { INSTRUMENTS } from "@/lib/instruments";
@@ -16,6 +17,7 @@ function CommunityPage() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [query, setQuery] = useState("");
+  const [reportId, setReportId] = useState<number | null>(null);
   const posts = (feed.data?.posts ?? []).filter((post) => `${post.title} ${post.body} ${post.display} ${post.author}`.toLowerCase().includes(query.trim().toLowerCase()));
 
   async function publish(event: FormEvent) {
@@ -82,13 +84,7 @@ function CommunityPage() {
                 <button
                   type="button"
                   className="mt-2 text-xs text-faint"
-                  onClick={() => {
-                    const reason = window.prompt("Why report this note?");
-                    if (!reason) return;
-                    void reportPost({ data: { id: post.id, reason } })
-                      .then(() => toast.success("Report sent to the admin desk"))
-                      .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not report"));
-                  }}
+                  onClick={() => setReportId(post.id)}
                 >
                   Report
                 </button>
@@ -97,6 +93,21 @@ function CommunityPage() {
           ))}
           {feed.data && posts.length === 0 && <li className="text-sm text-muted">No notes yet.</li>}
         </ul>
+        <NameDialog
+          open={reportId != null}
+          title="Report this note"
+          label="Why report this note?"
+          confirmLabel="Send"
+          onCancel={() => setReportId(null)}
+          onSubmit={(reason) => {
+            const id = reportId;
+            setReportId(null);
+            if (id == null) return;
+            void reportPost({ data: { id, reason } })
+              .then(() => toast.success("Report sent to the admin desk"))
+              .catch((err: unknown) => toast.error(err instanceof Error ? err.message : "Could not report"));
+          }}
+        />
       </div>
     </AppShell>
   );
