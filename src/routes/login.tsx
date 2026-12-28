@@ -1,7 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
-import { AuthFrame, Field, PasswordField, inputClass } from "@/components/auth-frame";
 import { GROK_PROVIDERS, authEnabled, signIn } from "@/lib/auth/client";
 import { emailAuth } from "@/lib/email-auth";
 import { guardLogin, recordFailedLogin, recordSuccessfulLogin, getExperience } from "@/lib/api";
@@ -13,7 +12,6 @@ function LoginPage() {
   const navigate = useNavigate();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -25,28 +23,19 @@ function LoginPage() {
     try {
       const resolved = await guardLogin({ data: { identifier } });
       email = resolved.email;
-      await emailAuth("sign-in/email", { email, password, rememberMe: remember });
+      await emailAuth("sign-in/email", { email, password, rememberMe: true });
       try {
         await recordSuccessfulLogin();
       } catch {
-        /* the session is valid even if the audit row fails */
+        /* ignore audit failure */
       }
       toast.success("Signed in");
       try {
         const prefs = await getExperience();
         applyExperience(prefs);
-        const resume = prefs.onboarded ? prefs.resume : "/setup";
-        if (resume === "/setup") await navigate({ to: "/setup" });
-        else if (resume === "/") await navigate({ to: "/" });
-        else if (resume === "/intel") await navigate({ to: "/intel" });
-        else if (resume === "/forex") await navigate({ to: "/forex" });
-        else if (resume === "/gold") await navigate({ to: "/gold" });
-        else if (resume === "/workspace") await navigate({ to: "/workspace" });
-        else if (resume === "/markets") await navigate({ to: "/markets" });
-        else if (resume.startsWith("/trade/")) await navigate({ to: "/trade/$symbol", params: { symbol: resume.split("/")[2] || "XAUUSD" } });
-        else await navigate({ to: "/dashboard" });
+        await navigate({ to: prefs.onboarded ? "/" : "/setup" });
       } catch {
-        await navigate({ to: "/dashboard" });
+        await navigate({ to: "/" });
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Sign-in failed";
@@ -60,17 +49,58 @@ function LoginPage() {
   }
 
   return (
-    <AuthFrame title="Sign in" subtitle="Email or username. The paper book stays on this account.">
-      {!authEnabled && <p className="text-sm text-muted">Sign-in is disabled.</p>}
+    <main className="min-h-screen bg-white text-black flex flex-col items-center px-6 pt-16 pb-10">
+      {/* Logo matching mockup */}
+      <div className="text-4xl font-bold tracking-tight mb-2">EP.</div>
+      <h1 className="text-2xl font-semibold mb-10">Welcome to Elite Pro</h1>
+
+      <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4">
+        <input
+          type="text"
+          placeholder="Email or username"
+          autoComplete="username"
+          required
+          value={identifier}
+          onChange={(e) => setIdentifier(e.target.value)}
+          className="w-full h-12 rounded-2xl bg-gray-100 px-4 text-base outline-none placeholder:text-gray-400"
+        />
+        <input
+          type="password"
+          placeholder="Password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          className="w-full h-12 rounded-2xl bg-gray-100 px-4 text-base outline-none placeholder:text-gray-400"
+        />
+
+        {error && <p className="text-sm text-red-600">{error}</p>}
+
+        <button
+          type="submit"
+          disabled={pending}
+          className="w-full h-12 rounded-2xl bg-black text-white font-medium disabled:opacity-60"
+        >
+          {pending ? "Signing in…" : "Log in"}
+        </button>
+      </form>
+
+      <Link
+        to="/register"
+        className="mt-4 w-full max-w-sm h-12 rounded-2xl bg-violet-600 text-white font-medium flex items-center justify-center"
+      >
+        Create account
+      </Link>
+
       {authEnabled && (
-        <div className="space-y-3">
+        <div className="mt-6 w-full max-w-sm space-y-3">
           {GROK_PROVIDERS.map((provider) => (
             <button
               key={provider.providerId}
               type="button"
-              className="h-11 w-full rounded-md border border-line bg-bg text-sm font-medium hover:bg-raised"
+              className="w-full h-12 rounded-2xl bg-gray-100 text-black font-medium"
               onClick={() => {
-                void signIn(provider.providerId, { callbackURL: "/dashboard" }).catch((err: unknown) => {
+                void signIn(provider.providerId, { callbackURL: "/" }).catch((err: unknown) => {
                   toast.error(err instanceof Error ? err.message : "Sign-in failed");
                 });
               }}
@@ -78,34 +108,12 @@ function LoginPage() {
               Continue with {provider.label}
             </button>
           ))}
-          <div className="flex items-center gap-3 text-xs text-faint">
-            <span className="h-px flex-1 bg-line" />
-            or email
-            <span className="h-px flex-1 bg-line" />
-          </div>
-          <form className="space-y-3" onSubmit={onSubmit}>
-            <Field label="Email or username">
-              <input className={inputClass} autoComplete="username" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} />
-            </Field>
-            <PasswordField label="Password" value={password} onChange={setPassword} autoComplete="current-password" />
-            <label className="flex items-center gap-2 text-sm text-muted">
-              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-              Remember me on this browser
-            </label>
-            {error && <p className="text-sm text-down">{error}</p>}
-            <button type="submit" disabled={pending} className="h-11 w-full rounded-full bg-gold text-sm font-medium text-bg disabled:opacity-60">
-              {pending ? "Signing in…" : "Sign in"}
-            </button>
-          </form>
-          <p className="flex justify-between text-sm text-muted">
-            <Link to="/forgot" className="hover:text-fg">Forgot password</Link>
-            <Link to="/register" className="hover:text-fg">Create account</Link>
-          </p>
-          <p className="text-sm text-muted">
-            <Link to="/welcome" className="hover:text-fg">Back to welcome</Link>
-          </p>
         </div>
       )}
-    </AuthFrame>
+
+      <p className="mt-8 text-sm text-gray-500">
+        <Link to="/forgot" className="underline">Forgot password?</Link>
+      </p>
+    </main>
   );
 }
